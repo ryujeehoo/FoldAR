@@ -1,0 +1,166 @@
+using System.IO;
+using Unity.XR.CoreUtils;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.InputSystem.XR;
+using UnityEngine.Rendering;
+using UnityEngine.XR.ARFoundation;
+
+// 메뉴 FoldAR > Build Scene 으로 퀴즈 씬을 자동 생성
+public static class FoldARBuilder
+{
+    const string ScenePath = "Assets/Scenes/FoldQuiz.unity";
+
+    [MenuItem("FoldAR/Build Scene")]
+    public static void BuildScene()
+    {
+        Directory.CreateDirectory("Assets/Scenes");
+        Directory.CreateDirectory("Assets/Materials");
+        Directory.CreateDirectory("Assets/Prefabs");
+
+        Material faceMat = CreateLitMaterial("Assets/Materials/M_Face.mat", Color.white);
+        Material planeMat = CreateTransparentMaterial("Assets/Materials/M_Plane.mat", new Color(1f, 1f, 1f, 0.18f));
+        Material indicatorMat = CreateTransparentMaterial("Assets/Materials/M_Indicator.mat", new Color(0.3f, 0.85f, 1f, 0.7f));
+        GameObject planePrefab = CreatePlanePrefab(planeMat);
+
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        // 조명
+        GameObject light = new GameObject("Directional Light");
+        Light l = light.AddComponent<Light>();
+        l.type = LightType.Directional;
+        l.intensity = 1.2f;
+        light.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+        // AR Session
+        GameObject session = new GameObject("AR Session");
+        session.AddComponent<ARSession>();
+        session.AddComponent<ARInputManager>();
+
+        // XR Origin + 카메라
+        GameObject origin = new GameObject("XR Origin");
+        XROrigin xrOrigin = origin.AddComponent<XROrigin>();
+        GameObject offset = new GameObject("Camera Offset");
+        offset.transform.SetParent(origin.transform, false);
+
+        GameObject camObj = new GameObject("Main Camera");
+        camObj.tag = "MainCamera";
+        camObj.transform.SetParent(offset.transform, false);
+        Camera cam = camObj.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+        cam.nearClipPlane = 0.05f;
+        cam.farClipPlane = 30f;
+        camObj.AddComponent<AudioListener>();
+        camObj.AddComponent<ARCameraManager>();
+        camObj.AddComponent<ARCameraBackground>();
+        TrackedPoseDriver driver = camObj.AddComponent<TrackedPoseDriver>();
+        InputAction position = new InputAction("Position", InputActionType.Value, "<HandheldARInputDevice>/devicePosition", expectedControlType: "Vector3");
+        position.AddBinding("<XRHMD>/centerEyePosition");
+        InputAction rotation = new InputAction("Rotation", InputActionType.Value, "<HandheldARInputDevice>/deviceRotation", expectedControlType: "Quaternion");
+        rotation.AddBinding("<XRHMD>/centerEyeRotation");
+        driver.positionInput = new InputActionProperty(position);
+        driver.rotationInput = new InputActionProperty(rotation);
+
+        xrOrigin.Camera = cam;
+        xrOrigin.CameraFloorOffsetObject = offset;
+
+        ARPlaneManager planeManager = origin.AddComponent<ARPlaneManager>();
+        planeManager.planePrefab = planePrefab;
+        planeManager.requestedDetectionMode = UnityEngine.XR.ARSubsystems.PlaneDetectionMode.Horizontal;
+        origin.AddComponent<ARRaycastManager>();
+
+        // 이벤트 시스템 (UI 버튼 입력)
+        new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+        // 인디케이터
+        GameObject indicator = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        indicator.name = "Indicator";
+        Object.DestroyImmediate(indicator.GetComponent<Collider>());
+        indicator.transform.localScale = new Vector3(0.12f, 0.001f, 0.12f);
+        indicator.GetComponent<MeshRenderer>().sharedMaterial = indicatorMat;
+
+        // 전개도판
+        GameObject board = new GameObject("NetBoard");
+        NetFolder folder = board.AddComponent<NetFolder>();
+        folder.faceMaterial = faceMat;
+        folder.faceSize = 0.06f;
+        board.AddComponent<ShapeTouchController>();
+
+        // 퀴즈 시스템
+        GameObject system = new GameObject("QuizSystem");
+        QuizUI ui = system.AddComponent<QuizUI>();
+        QuizManager quiz = system.AddComponent<QuizManager>();
+        quiz.netFolder = folder;
+        quiz.ui = ui;
+        NetPlacer placer = system.AddComponent<NetPlacer>();
+        placer.indicator = indicator;
+        placer.board = board;
+        placer.quizManager = quiz;
+        placer.ui = ui;
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        AssetDatabase.SaveAssets();
+        Debug.Log("FoldAR: scene built at " + ScenePath);
+    }
+
+    [MenuItem("FoldAR/Build Android APK")]
+    public static void BuildAndroid()
+    {
+        if (!File.Exists(ScenePath)) BuildScene();
+        Directory.CreateDirectory("Builds");
+        var options = new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Builds/FoldAR.apk",
+            target = BuildTarget.Android,
+            options = BuildOptions.None,
+        };
+        var report = BuildPipeline.BuildPlayer(options);
+        Debug.Log("FoldAR: build result " + report.summary.result + " size " + report.summary.totalSize);
+        if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+    }
+
+    static Material CreateLitMaterial(string path, Color color)
+    {
+        Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        mat.SetColor("_BaseColor", color);
+        mat.SetFloat("_Smoothness", 0.2f);
+        mat.SetFloat("_Cull", (float)CullMode.Off);
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    static Material CreateTransparentMaterial(string path, Color color)
+    {
+        Material mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+        mat.SetFloat("_Surface", 1f);
+        mat.SetFloat("_Blend", 0f);
+        mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        mat.SetFloat("_ZWrite", 0f);
+        mat.SetOverrideTag("RenderType", "Transparent");
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.renderQueue = (int)RenderQueue.Transparent;
+        mat.SetColor("_BaseColor", color);
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    static GameObject CreatePlanePrefab(Material mat)
+    {
+        GameObject plane = new GameObject("ARPlane");
+        plane.AddComponent<ARPlane>();
+        plane.AddComponent<MeshFilter>();
+        plane.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        plane.AddComponent<ARPlaneMeshVisualizer>();
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(plane, "Assets/Prefabs/ARPlane.prefab");
+        Object.DestroyImmediate(plane);
+        return prefab;
+    }
+}
