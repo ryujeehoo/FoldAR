@@ -11,11 +11,40 @@ public class FaceDef
     public Color color;
 }
 
+public enum QuestionType
+{
+    Shape,      // 접으면 어떤 입체가 될까?
+    Opposite,   // 마주 보는 면은 무슨 색?
+    OX,         // 정육면체가 될까?
+}
+
 // 전개도 하나 = 퀴즈 문제 하나
 public class NetDef
 {
-    public string answer;            // 정답 입체 이름 (O/X 문제는 null)
+    public QuestionType type;
+    public string answer;            // 정답 입체 이름 (모양 맞히기 문제만)
+    public string[] faceNames;       // 면 색 이름 (마주 보는 면 문제만)
     public List<FaceDef> faces = new List<FaceDef>();
+
+    // 난이도 = 바닥 면에서 가장 먼 면까지 연속으로 접히는 횟수
+    // (머릿속으로 접는 횟수가 많을수록 어렵다: Shepard & Feng, 1972)
+    public int FoldDepth()
+    {
+        int[] depth = new int[faces.Count];
+        int max = 0;
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (faces[i].parent >= 0) depth[i] = depth[faces[i].parent] + 1;
+            max = Mathf.Max(max, depth[i]);
+        }
+        return max;
+    }
+
+    // 별 1~3개
+    public int Stars()
+    {
+        return Mathf.Clamp(FoldDepth() - 1, 1, 3);
+    }
 }
 
 // 전개도를 쉽게 만들기 위한 도우미

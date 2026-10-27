@@ -51,12 +51,15 @@ public class QuizUI : MonoBehaviour
         resultText.color = color;
     }
 
-    public void ShowOptions(string[] labels)
+    // colors를 주면 버튼을 그 색으로 칠함 (마주 보는 면 문제)
+    public void ShowOptions(string[] labels, Color[] colors = null)
     {
         HidePanels();
         for (int i = 0; i < 4; i++)
         {
             optionLabels[i].text = labels[i];
+            optionLabels[i].color = colors != null ? new Color(0.1f, 0.1f, 0.15f) : Color.white;
+            optionButtons[i].image.color = colors != null ? colors[i] : buttonColor;
             optionButtons[i].interactable = true;
         }
         optionPanel.SetActive(true);

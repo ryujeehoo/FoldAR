@@ -12,6 +12,7 @@ public class NetFolder : MonoBehaviour
     public float foldTimePerFace = 0.45f;  // 면 하나가 접히는 시간
     public float gap = 0.03f;              // 면 사이 틈 (종이 조각처럼 보이게)
     public Color overlapColor = new Color(0.9f, 0.2f, 0.2f);
+    public Color dimColor = new Color(0.85f, 0.85f, 0.85f);
 
     NetDef currentNet;
     Transform netRoot;
@@ -96,6 +97,43 @@ public class NetFolder : MonoBehaviour
         return ok;
     }
 
+    // 끝까지 접었을 때 target 면과 마주 보는 면 번호 (정육면체 전개도용)
+    public int FindOpposite(int target)
+    {
+        SetAllAngles(1f);
+        Vector3[] centers = FaceCenters();
+        SetAllAngles(0f);
+
+        // 입체 중심을 기준으로 target 면의 반대쪽에 있는 면
+        Vector3 center = Vector3.zero;
+        foreach (Vector3 c in centers) center += c;
+        center /= centers.Length;
+        Vector3 mirrored = center * 2f - centers[target];
+
+        int best = -1;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < centers.Length; i++)
+        {
+            float d = Vector3.Distance(centers[i], mirrored);
+            if (i != target && d < bestDistance)
+            {
+                best = i;
+                bestDistance = d;
+            }
+        }
+        return best;
+    }
+
+    // 지정한 면만 원래 색으로 두고 나머지는 흐리게
+    public void Highlight(params int[] keep)
+    {
+        for (int i = 0; i < faceRenderers.Count; i++)
+        {
+            bool kept = System.Array.IndexOf(keep, i) >= 0;
+            faceRenderers[i].material.color = kept ? currentNet.faces[i].color : dimColor;
+        }
+    }
+
     void StartFold(bool folding)
     {
         if (currentNet == null) return;
@@ -155,12 +193,7 @@ public class NetFolder : MonoBehaviour
     {
         List<int> result = new List<int>();
         int count = currentNet.faces.Count;
-        Vector3[] centers = new Vector3[count];
-        for (int i = 0; i < count; i++)
-        {
-            Vector3 world = faceObjects[i].TransformPoint(ToLocal(Centroid(currentNet.faces[i].verts)));
-            centers[i] = netRoot.InverseTransformPoint(world);
-        }
+        Vector3[] centers = FaceCenters();
 
         for (int i = 0; i < count; i++)
         {
@@ -174,6 +207,18 @@ public class NetFolder : MonoBehaviour
             }
         }
         return result;
+    }
+
+    // 각 면 중심 위치 (전개도 기준 좌표)
+    Vector3[] FaceCenters()
+    {
+        Vector3[] centers = new Vector3[faceObjects.Count];
+        for (int i = 0; i < faceObjects.Count; i++)
+        {
+            Vector3 world = faceObjects[i].TransformPoint(ToLocal(Centroid(currentNet.faces[i].verts)));
+            centers[i] = netRoot.InverseTransformPoint(world);
+        }
+        return centers;
     }
 
     void ResetColors()

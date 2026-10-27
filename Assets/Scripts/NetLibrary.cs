@@ -12,6 +12,18 @@ public static class NetLibrary
 
     public static readonly string[] ShapeNames = { Cube, Cuboid, TriPrism, SquarePyramid, Tetrahedron };
 
+    // 마주 보는 면 문제에 쓰는 색 이름
+    public static readonly string[] ColorNames = { "빨강", "노랑", "초록", "파랑", "보라", "주황" };
+    public static readonly Color[] NamedColors =
+    {
+        new Color(0.89f, 0.29f, 0.29f),
+        new Color(0.98f, 0.82f, 0.30f),
+        new Color(0.39f, 0.70f, 0.36f),
+        new Color(0.27f, 0.54f, 0.87f),
+        new Color(0.58f, 0.44f, 0.85f),
+        new Color(0.95f, 0.56f, 0.22f),
+    };
+
     // 접는 각도 = 180도 - 두 면 사이의 각(이면각)
     const float PrismSideFold = 120f;   // 정삼각기둥 옆면끼리 60도
     const float PyramidFold = 125.26f;  // 정사각뿔 밑면과 옆면 54.74도
@@ -63,10 +75,45 @@ public static class NetLibrary
         for (int edge = 0; edge < 3; edge++) NetBuilder.AddTriangle(tetra, center, edge, TetraFold);
         list.Add(tetra);
 
+        foreach (NetDef net in list) net.type = QuestionType.Shape;
         return list;
     }
 
-    // 모드 2: 이 전개도로 정육면체를 만들 수 있을까요? (O/X)
+    // 모드 2: 빨간 면과 마주 보는 면은 무슨 색일까요?
+    // 접은 뒤 입체 반대편으로 직접 돌아가서 확인하게 함 (체화 학습)
+    public static List<NetDef> OppositeQuestions()
+    {
+        List<NetDef> list = new List<NetDef>();
+        list.Add(NetBuilder.FromGrid(null, null, null,
+            ".X..",
+            "XXXX",
+            ".X.."));
+        list.Add(NetBuilder.FromGrid(null, null, null,
+            "X...",
+            "XXXX",
+            "...X"));
+        list.Add(NetBuilder.FromGrid(null, null, null,
+            "XXX..",
+            "..XXX"));
+        list.Add(NetBuilder.FromGrid(null, null, null,
+            "XX..",
+            ".XX.",
+            "..XX"));
+
+        foreach (NetDef net in list)
+        {
+            net.type = QuestionType.Opposite;
+            net.faceNames = new string[net.faces.Count];
+            for (int i = 0; i < net.faces.Count; i++)
+            {
+                net.faces[i].color = NamedColors[i];
+                net.faceNames[i] = ColorNames[i];
+            }
+        }
+        return list;
+    }
+
+    // 모드 3: 이 전개도로 정육면체를 만들 수 있을까요? (O/X)
     // 정답은 QuizManager가 실제로 접어 보고 면이 겹치는지로 판단
     public static List<NetDef> OXQuestions()
     {
@@ -92,13 +139,32 @@ public static class NetLibrary
         list.Add(NetBuilder.FromGrid(null, null, null,
             "X..X",
             "XXXX"));
+
+        foreach (NetDef net in list) net.type = QuestionType.OX;
         return list;
     }
 
-    // 정답 1개 + 다른 보기 3개를 섞어서 반환
-    public static string[] MakeOptions(string answer)
+    // 섞은 뒤 쉬운 문제(접는 횟수가 적은 것)부터 정렬
+    public static List<NetDef> EasyToHard(List<NetDef> list, int count)
     {
-        List<string> others = new List<string>(ShapeNames);
+        Shuffle(list);
+        list = list.GetRange(0, Mathf.Min(count, list.Count));
+        // 정렬이 섞은 순서를 유지하도록 안정 정렬 사용
+        List<NetDef> sorted = new List<NetDef>();
+        for (int d = 0; d <= 10; d++)
+        {
+            foreach (NetDef net in list)
+            {
+                if (net.FoldDepth() == d) sorted.Add(net);
+            }
+        }
+        return sorted;
+    }
+
+    // 정답 1개 + 다른 보기 3개를 섞어서 반환
+    public static string[] MakeOptions(string answer, string[] candidates)
+    {
+        List<string> others = new List<string>(candidates);
         others.Remove(answer);
         Shuffle(others);
 
