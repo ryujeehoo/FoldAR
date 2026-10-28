@@ -24,7 +24,7 @@ public static class FoldARBuilder
 
         Material faceMat = CreateLitMaterial("Assets/Materials/M_Face.mat", Color.white);
         Material planeMat = CreateTransparentMaterial("Assets/Materials/M_Plane.mat", new Color(1f, 1f, 1f, 0.18f));
-        Material indicatorMat = CreateTransparentMaterial("Assets/Materials/M_Indicator.mat", new Color(0.3f, 0.85f, 1f, 0.7f));
+        Material indicatorMat = CreateTransparentMaterial("Assets/Materials/M_Indicator.mat", new Color(1f, 0.62f, 0.7f, 0.75f));
         GameObject planePrefab = CreatePlanePrefab(planeMat);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -112,7 +112,9 @@ public static class FoldARBuilder
     [MenuItem("FoldAR/Build Android APK")]
     public static void BuildAndroid()
     {
-        if (!File.Exists(ScenePath)) BuildScene();
+        // 스크립트 기본값이 바뀌어도 반영되도록 매번 씬을 새로 만듦
+        BuildScene();
+        PlayerSettings.productName = "꼬마 입체파";
         Directory.CreateDirectory("Builds");
         var options = new BuildPlayerOptions
         {

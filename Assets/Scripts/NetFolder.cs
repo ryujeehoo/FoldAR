@@ -9,6 +9,7 @@ public class NetFolder : MonoBehaviour
 {
     public Material faceMaterial;
     public float faceSize = 0.08f;         // 전개도 한 칸의 실제 크기 (미터)
+    public float maxNetSize = 0.36f;       // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
     public float foldTimePerFace = 0.45f;  // 면 하나가 접히는 시간
     public float gap = 0.03f;              // 면 사이 틈 (종이 조각처럼 보이게)
     public Color overlapColor = new Color(0.9f, 0.2f, 0.2f);
@@ -22,6 +23,7 @@ public class NetFolder : MonoBehaviour
     readonly List<Renderer> faceRenderers = new List<Renderer>();
     float[] angles;
     Coroutine foldRoutine;
+    float unit;                            // 이번 전개도에 실제로 쓰는 한 칸 크기
 
     public bool IsFolding { get; private set; }
 
@@ -41,6 +43,10 @@ public class NetFolder : MonoBehaviour
                 max = Vector2.Max(max, v);
             }
         }
+
+        // 큰 전개도(도넛 등)는 책상 위에 들어가도록 한 칸 크기를 줄임
+        float extent = Mathf.Max(max.x - min.x, max.y - min.y);
+        unit = Mathf.Min(faceSize, maxNetSize / extent);
 
         netRoot = new GameObject("Net").transform;
         netRoot.SetParent(transform, false);
@@ -78,14 +84,21 @@ public class NetFolder : MonoBehaviour
         }
     }
 
-    public void Fold()
+    // speed < 1 이면 천천히 (틀렸을 때 천천히 다시 보여 주기)
+    public void Fold(float speed = 1f)
     {
-        StartFold(true);
+        StartFold(true, speed);
     }
 
-    public void Unfold()
+    public void Unfold(float speed = 1f)
     {
-        StartFold(false);
+        StartFold(false, speed);
+    }
+
+    // 애니메이션 없이 바로 다 접힌 상태로 (다른 전개도로 펼쳐 보이기 전에 사용)
+    public void SetFolded()
+    {
+        SetAllAngles(1f);
     }
 
     // 실제로 끝까지 접어 보고 면이 겹치지 않으면 true (O/X 정답 계산용)
@@ -134,14 +147,14 @@ public class NetFolder : MonoBehaviour
         }
     }
 
-    void StartFold(bool folding)
+    void StartFold(bool folding, float speed)
     {
         if (currentNet == null) return;
         if (foldRoutine != null) StopCoroutine(foldRoutine);
-        foldRoutine = StartCoroutine(FoldSequence(folding));
+        foldRoutine = StartCoroutine(FoldSequence(folding, foldTimePerFace / speed));
     }
 
-    IEnumerator FoldSequence(bool folding)
+    IEnumerator FoldSequence(bool folding, float timePerFace)
     {
         IsFolding = true;
         ResetColors();
@@ -156,10 +169,10 @@ public class NetFolder : MonoBehaviour
             if (Mathf.Approximately(from, to)) continue;
 
             float time = 0f;
-            while (time < foldTimePerFace)
+            while (time < timePerFace)
             {
                 time += Time.deltaTime;
-                float t = Mathf.SmoothStep(0f, 1f, time / foldTimePerFace);
+                float t = Mathf.SmoothStep(0f, 1f, time / timePerFace);
                 SetAngle(i, Mathf.Lerp(from, to, t));
                 yield return null;
             }
@@ -199,7 +212,7 @@ public class NetFolder : MonoBehaviour
         {
             for (int j = i + 1; j < count; j++)
             {
-                if (Vector3.Distance(centers[i], centers[j]) < faceSize * 0.2f)
+                if (Vector3.Distance(centers[i], centers[j]) < unit * 0.2f)
                 {
                     if (!result.Contains(i)) result.Add(i);
                     if (!result.Contains(j)) result.Add(j);
@@ -290,7 +303,7 @@ public class NetFolder : MonoBehaviour
     // 전개도 좌표(2D)를 바닥 평면(XZ) 좌표로 변환
     Vector3 ToLocal(Vector2 p)
     {
-        return new Vector3(p.x, 0f, p.y) * faceSize;
+        return new Vector3(p.x, 0f, p.y) * unit;
     }
 
     static Vector2 Centroid(Vector2[] verts)

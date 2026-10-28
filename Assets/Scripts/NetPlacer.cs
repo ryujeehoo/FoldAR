@@ -23,7 +23,7 @@ public class NetPlacer : MonoBehaviour
         indicator.SetActive(false);
         board.SetActive(false);
         ui.onReplace = StartPlacing;
-        ui.SetGuide("바닥을 천천히 비춰 주세요");
+        ui.SetGuide("책상 위를 천천히 비춰 주세요");
     }
 
     void Update()
@@ -75,7 +75,7 @@ public class NetPlacer : MonoBehaviour
             indicator.SetActive(true);
             indicator.transform.position = hitInfos[0].pose.position;
             indicator.transform.rotation = hitInfos[0].pose.rotation;
-            ui.SetGuide(board.activeSelf ? "놓을 곳을 터치하세요" : "바닥을 찾았어요! 화면을 터치하세요");
+            ui.SetGuide(board.activeSelf ? "놓을 곳을 터치하세요" : "책상을 찾았어요! 화면을 터치하세요");
         }
         else
         {

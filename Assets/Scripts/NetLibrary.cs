@@ -9,8 +9,11 @@ public static class NetLibrary
     public const string TriPrism = "삼각기둥";
     public const string SquarePyramid = "사각뿔";
     public const string Tetrahedron = "삼각뿔";
+    public const string PentaPyramid = "오각뿔";
+    public const string Octahedron = "정팔면체";
+    public const string Donut = "네모 도넛";
 
-    public static readonly string[] ShapeNames = { Cube, Cuboid, TriPrism, SquarePyramid, Tetrahedron };
+    public static readonly string[] ShapeNames = { Cube, Cuboid, TriPrism, SquarePyramid, Tetrahedron, PentaPyramid, Octahedron, Donut };
 
     // 마주 보는 면 문제에 쓰는 색 이름
     public static readonly string[] ColorNames = { "빨강", "노랑", "초록", "파랑", "보라", "주황" };
@@ -28,6 +31,8 @@ public static class NetLibrary
     const float PrismSideFold = 120f;   // 정삼각기둥 옆면끼리 60도
     const float PyramidFold = 125.26f;  // 정사각뿔 밑면과 옆면 54.74도
     const float TetraFold = 109.47f;    // 정사면체 면끼리 70.53도
+    const float PentaFold = 142.62f;    // 오각뿔 밑면과 옆면 37.38도 (시뮬레이션으로 계산)
+    const float OctaFold = 70.53f;      // 정팔면체 면끼리 109.47도
 
     // 모드 1: 접으면 어떤 입체가 될까요?
     public static List<NetDef> ShapeQuestions()
@@ -75,8 +80,87 @@ public static class NetLibrary
         for (int edge = 0; edge < 3; edge++) NetBuilder.AddTriangle(tetra, center, edge, TetraFold);
         list.Add(tetra);
 
+        // 고난도 ★★★★: 별 모양 전개도 -> 오각뿔
+        NetDef penta = new NetDef { answer = PentaPyramid, level = 3 };
+        int pentagon = NetBuilder.AddRoot(penta, NetBuilder.RegularPolygon(5));
+        for (int edge = 0; edge < 5; edge++) NetBuilder.AddTriangle(penta, pentagon, edge, PentaFold);
+        list.Add(penta);
+
+        list.Add(OctahedronNets()[0]);
+        list.Add(DonutNet());
+
         foreach (NetDef net in list) net.type = QuestionType.Shape;
         return list;
+    }
+
+    // 정팔면체: 정삼각형 8개. (부모 면, 모서리) 순서는 시뮬레이션으로 겹치지 않는 것을 찾음
+    static List<NetDef> OctahedronNets()
+    {
+        int[][] steps =
+        {
+            new[] { 0, 2, 0, 1, 0, 0, 3, 1, 3, 2, 2, 2, 5, 1 },
+            new[] { 0, 0, 1, 1, 2, 2, 0, 1, 3, 2, 3, 1, 0, 2 },
+        };
+        List<NetDef> list = new List<NetDef>();
+        foreach (int[] s in steps)
+        {
+            NetDef octa = new NetDef { answer = Octahedron, level = 4 };
+            NetBuilder.AddRoot(octa, NetBuilder.Triangle());
+            for (int k = 0; k < s.Length; k += 2) NetBuilder.AddTriangle(octa, s[k], s[k + 1], OctaFold);
+            list.Add(octa);
+        }
+        return list;
+    }
+
+    // 네모 도넛: 가운데가 뚫린 액자 모양 (바깥 벽 4 + 윗면 4 + 아랫면 4 + 안쪽 벽 4 = 16면)
+    static NetDef DonutNet()
+    {
+        NetDef donut = new NetDef { answer = Donut, level = 5 };
+        Vector2[] trapezoid = { new Vector2(0, 0), new Vector2(1, 0), new Vector2(2f / 3f, 1f / 3f), new Vector2(1f / 3f, 1f / 3f) };
+
+        // 바깥 벽 4개를 한 줄로 잇고, 각 벽의 위·아래 모서리 번호를 기억
+        List<int> walls = new List<int>();
+        List<int> topEdges = new List<int>();
+        List<int> bottomEdges = new List<int>();
+        int root = NetBuilder.AddRoot(donut, NetBuilder.Rect(3f, 1f));
+        walls.Add(root); topEdges.Add(2); bottomEdges.Add(0);
+        int right = NetBuilder.AddRect(donut, root, 1, 3f, 90f);
+        walls.Add(right); topEdges.Add(3); bottomEdges.Add(1);
+        int right2 = NetBuilder.AddRect(donut, right, 2, 3f, 90f);
+        walls.Add(right2); topEdges.Add(3); bottomEdges.Add(1);
+        int left = NetBuilder.AddRect(donut, root, 3, 3f, 90f);
+        walls.Add(left); topEdges.Add(1); bottomEdges.Add(3);
+
+        for (int i = 0; i < walls.Count; i++)
+        {
+            int top = NetBuilder.AddPolygon(donut, walls[i], topEdges[i], trapezoid, 90f);
+            NetBuilder.AddRect(donut, top, 2, 1f, 90f);   // 안쪽 벽
+            NetBuilder.AddPolygon(donut, walls[i], bottomEdges[i], trapezoid, 90f);
+        }
+        return donut;
+    }
+
+    // 정육면체 전개도 11가지 전부
+    public static List<NetDef> CubeNets()
+    {
+        string[][] grids =
+        {
+            new[] { ".X..", "XXXX", ".X.." }, new[] { "X...", "XXXX", "X..." }, new[] { "X...", "XXXX", ".X.." },
+            new[] { "X...", "XXXX", "..X." }, new[] { "X...", "XXXX", "...X" }, new[] { ".X..", "XXXX", "..X." },
+            new[] { "XX..", ".XXX", ".X.." }, new[] { "XX..", ".XXX", "..X." }, new[] { "XX..", ".XXX", "...X" },
+            new[] { "XX..", ".XX.", "..XX" }, new[] { "XXX..", "..XXX" },
+        };
+        List<NetDef> list = new List<NetDef>();
+        foreach (string[] rows in grids) list.Add(NetBuilder.FromGrid(Cube, null, null, rows));
+        return list;
+    }
+
+    // 같은 입체를 다르게 펼친 전개도 (정답 뒤 "다른 전개도" 보기용)
+    public static List<NetDef> Alternatives(string answer)
+    {
+        if (answer == Cube) return CubeNets();
+        if (answer == Octahedron) return OctahedronNets();
+        return new List<NetDef>();
     }
 
     // 모드 2: 빨간 면과 마주 보는 면은 무슨 색일까요?
@@ -144,7 +228,7 @@ public static class NetLibrary
         return list;
     }
 
-    // 섞은 뒤 쉬운 문제(접는 횟수가 적은 것)부터 정렬
+    // 섞은 뒤 쉬운 문제(별이 적은 것)부터 정렬
     public static List<NetDef> EasyToHard(List<NetDef> list, int count)
     {
         Shuffle(list);
@@ -155,7 +239,7 @@ public static class NetLibrary
         {
             foreach (NetDef net in list)
             {
-                if (net.FoldDepth() == d) sorted.Add(net);
+                if (net.Stars() == d) sorted.Add(net);
             }
         }
         return sorted;

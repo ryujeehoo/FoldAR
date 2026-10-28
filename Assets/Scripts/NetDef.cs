@@ -25,6 +25,7 @@ public class NetDef
     public string answer;            // 정답 입체 이름 (모양 맞히기 문제만)
     public string[] faceNames;       // 면 색 이름 (마주 보는 면 문제만)
     public List<FaceDef> faces = new List<FaceDef>();
+    public int level;                // 0이면 접는 횟수로 자동 계산, 낯선 입체는 직접 지정
 
     // 난이도 = 바닥 면에서 가장 먼 면까지 연속으로 접히는 횟수
     // (머릿속으로 접는 횟수가 많을수록 어렵다: Shepard & Feng, 1972)
@@ -40,10 +41,10 @@ public class NetDef
         return max;
     }
 
-    // 별 1~3개
+    // 별 1~5개 (평범한 전개도는 1~3, 별·팔면체·도넛 같은 낯선 입체는 4~5)
     public int Stars()
     {
-        return Mathf.Clamp(FoldDepth() - 1, 1, 3);
+        return level > 0 ? level : Mathf.Clamp(FoldDepth() - 1, 1, 3);
     }
 }
 
@@ -92,6 +93,31 @@ public static class NetBuilder
         GetEdge(net, parent, edge, out Vector2 a, out Vector2 b, out Vector2 n);
         Vector2 apex = (a + b) * 0.5f + n * (Vector2.Distance(a, b) * Mathf.Sqrt(3f) / 2f);
         Vector2[] verts = { b, a, apex };
+        return AddChild(net, parent, verts, a, b, foldAngle);
+    }
+
+    // 한 변의 길이가 1인 정다각형 (반시계 방향, 첫 변은 x축 위)
+    public static Vector2[] RegularPolygon(int sides)
+    {
+        Vector2[] verts = new Vector2[sides];
+        float angle = 0f;
+        for (int i = 1; i < sides; i++)
+        {
+            verts[i] = verts[i - 1] + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            angle += 2f * Mathf.PI / sides;
+        }
+        return verts;
+    }
+
+    // 부모 면의 edge번째 모서리 바깥쪽에 임의의 다각형을 붙임
+    // shape: 첫 변이 (0,0)->(1,0)이고 위쪽(+y)으로 펼쳐진 반시계 방향 다각형, 모서리 길이에 맞춰 늘어남
+    public static int AddPolygon(NetDef net, int parent, int edge, Vector2[] shape, float foldAngle)
+    {
+        GetEdge(net, parent, edge, out Vector2 a, out Vector2 b, out Vector2 n);
+        float length = Vector2.Distance(a, b);
+        Vector2 u = (a - b) / length;
+        Vector2[] verts = new Vector2[shape.Length];
+        for (int i = 0; i < shape.Length; i++) verts[i] = b + (u * shape[i].x + n * shape[i].y) * length;
         return AddChild(net, parent, verts, a, b, foldAngle);
     }
 

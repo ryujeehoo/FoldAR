@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // 퀴즈 화면 UI를 코드로 만드는 스크립트
-// (한글이 바로 보이도록 기본 Text + 내장 폰트 사용)
+// (한글이 바로 보이도록 기본 Text + 내장 폰트 사용, 둥근 모서리 이미지는 코드로 생성)
 public class QuizUI : MonoBehaviour
 {
     public System.Action<int> onOption;
@@ -12,22 +12,36 @@ public class QuizUI : MonoBehaviour
     public System.Action onNext;
     public System.Action onReplay;
     public System.Action onReplace;
+    public System.Action onAlternative;
 
     Font font;
-    Text questionText, scoreText, resultText, guideText, nextLabel;
-    GameObject optionPanel, oxPanel, afterPanel, replaceButton;
+    Sprite rounded;
+    Text questionText, levelText, starText, scoreText, resultText, detailText, guideText, nextLabel, timerText;
+    GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton;
+    Image timerFill;
+    RectTransform nextRect;
     readonly Text[] optionLabels = new Text[4];
     readonly Button[] optionButtons = new Button[4];
 
-    static readonly Color panelColor = new Color(0f, 0f, 0f, 0.55f);
-    static readonly Color buttonColor = new Color(0.17f, 0.36f, 0.62f, 0.92f);
-    static readonly Color oColor = new Color(0.12f, 0.55f, 0.42f, 0.92f);
-    static readonly Color xColor = new Color(0.75f, 0.27f, 0.25f, 0.92f);
-    static readonly Color grayColor = new Color(0.3f, 0.3f, 0.3f, 0.85f);
+    // 말랑말랑한 파스텔 색 (전개도 면 색과 같은 계열)
+    static readonly Color ink = new Color(0.16f, 0.2f, 0.32f);
+    static readonly Color cardColor = new Color(1f, 0.99f, 0.96f, 0.95f);
+    static readonly Color[] candy =
+    {
+        new Color(1f, 0.71f, 0.62f),
+        new Color(0.56f, 0.86f, 0.76f),
+        new Color(0.76f, 0.73f, 0.98f),
+        new Color(0.62f, 0.8f, 0.98f),
+    };
+    static readonly Color oColor = new Color(0.56f, 0.86f, 0.76f);
+    static readonly Color xColor = new Color(1f, 0.66f, 0.62f);
+    static readonly Color softColor = new Color(0.93f, 0.9f, 0.84f, 0.95f);
+    static readonly Color nextColor = new Color(1f, 0.8f, 0.42f);
 
     void Awake()
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        rounded = MakeRoundedSprite(64, 26);
         BuildUI();
     }
 
@@ -42,14 +56,33 @@ public class QuizUI : MonoBehaviour
     }
 
     public void SetQuestion(string text) { questionText.text = text; }
-    public void SetScore(string text) { scoreText.text = text; }
-    public void SetGuide(string text) { guideText.text = text; guideText.gameObject.SetActive(!string.IsNullOrEmpty(text)); }
+    public void SetDetail(string text) { detailText.text = text; }
+    public void SetGuide(string text) { guideText.text = text; guideText.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(text)); }
+
+    public void SetStatus(string level, string stars, string score)
+    {
+        levelText.text = level;
+        starText.text = stars;
+        scoreText.text = score;
+    }
 
     public void SetResult(string text, Color color)
     {
         resultText.text = text;
         resultText.color = color;
     }
+
+    // 남은 시간 막대: 초록 -> 노랑 -> 빨강
+    public void SetTimer(float ratio, float seconds)
+    {
+        timerBar.SetActive(true);
+        timerFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
+        timerFill.color = ratio > 0.5f ? Color.Lerp(new Color(1f, 0.8f, 0.4f), new Color(0.45f, 0.82f, 0.6f), (ratio - 0.5f) * 2f)
+            : Color.Lerp(new Color(0.96f, 0.45f, 0.4f), new Color(1f, 0.8f, 0.4f), ratio * 2f);
+        timerText.text = Mathf.CeilToInt(seconds).ToString();
+    }
+
+    public void HideTimer() { timerBar.SetActive(false); }
 
     // colors를 주면 버튼을 그 색으로 칠함 (마주 보는 면 문제)
     public void ShowOptions(string[] labels, Color[] colors = null)
@@ -58,8 +91,7 @@ public class QuizUI : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             optionLabels[i].text = labels[i];
-            optionLabels[i].color = colors != null ? new Color(0.1f, 0.1f, 0.15f) : Color.white;
-            optionButtons[i].image.color = colors != null ? colors[i] : buttonColor;
+            optionButtons[i].image.color = colors != null ? colors[i] : candy[i];
             optionButtons[i].interactable = true;
         }
         optionPanel.SetActive(true);
@@ -71,10 +103,13 @@ public class QuizUI : MonoBehaviour
         oxPanel.SetActive(true);
     }
 
-    public void ShowAfterAnswer(string nextText)
+    // showAlternative: 같은 입체의 다른 전개도 보기 버튼
+    public void ShowAfterAnswer(string nextText, bool showAlternative)
     {
         HidePanels();
         nextLabel.text = nextText;
+        altButton.SetActive(showAlternative);
+        nextRect.anchorMin = new Vector2(showAlternative ? 0.66f : 0.4f, 0f);
         afterPanel.SetActive(true);
     }
 
@@ -98,21 +133,38 @@ public class QuizUI : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
         Transform root = canvasObj.transform;
 
-        // 상단: 문제 + 점수
-        Transform top = MakePanel("Top", root, new Vector2(0f, 0.85f), new Vector2(1f, 1f), panelColor);
-        questionText = MakeText("Question", top, 52, TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 0.72f));
-        scoreText = MakeText("Score", top, 36, TextAnchor.MiddleRight, new Vector2(0.5f, 0.7f), new Vector2(0.96f, 0.97f));
+        // 상단 상태 줄: 레벨 / 난이도 별 / 점수
+        Transform status = MakePanel("Status", root, new Vector2(0.03f, 0.935f), new Vector2(0.97f, 0.985f), cardColor);
+        levelText = MakeText("Level", status, 38, TextAnchor.MiddleLeft, new Vector2(0.04f, 0f), new Vector2(0.4f, 1f));
+        starText = MakeText("Stars", status, 40, TextAnchor.MiddleCenter, new Vector2(0.35f, 0f), new Vector2(0.7f, 1f));
+        starText.color = new Color(0.98f, 0.65f, 0.2f);
+        scoreText = MakeText("Score", status, 40, TextAnchor.MiddleRight, new Vector2(0.65f, 0f), new Vector2(0.96f, 1f));
 
-        // 정답/오답 표시
-        resultText = MakeText("Result", root, 90, TextAnchor.MiddleCenter, new Vector2(0f, 0.7f), new Vector2(1f, 0.8f));
-        resultText.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3, -3);
+        // 문제 카드
+        Transform card = MakePanel("Question", root, new Vector2(0.03f, 0.83f), new Vector2(0.97f, 0.925f), cardColor);
+        questionText = MakeText("Text", card, 58, TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
 
-        // 안내 문구 (바닥 인식 중 등)
-        guideText = MakeText("Guide", root, 50, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.45f), new Vector2(0.95f, 0.55f));
-        guideText.gameObject.AddComponent<Outline>().effectDistance = new Vector2(2, -2);
+        // 남은 시간 막대
+        timerBar = MakeArea("Timer", root, new Vector2(0.06f, 0.795f), new Vector2(0.97f, 0.828f));
+        Transform track = MakePanel("Track", timerBar.transform, new Vector2(0f, 0.2f), new Vector2(0.86f, 0.8f), softColor);
+        timerFill = MakePanel("Fill", track, Vector2.zero, Vector2.one, oColor).GetComponent<Image>();
+        timerText = MakeText("Seconds", timerBar.transform, 44, TextAnchor.MiddleCenter, new Vector2(0.87f, 0f), new Vector2(1f, 1f));
+        timerBar.SetActive(false);
+
+        // 정답/오답 + 점수 계산식
+        resultText = MakeText("Result", root, 96, TextAnchor.MiddleCenter, new Vector2(0f, 0.7f), new Vector2(1f, 0.79f));
+        Outline outline = resultText.gameObject.AddComponent<Outline>();
+        outline.effectColor = Color.white;
+        outline.effectDistance = new Vector2(4, -4);
+        detailText = MakeText("Detail", root, 42, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.655f), new Vector2(0.95f, 0.7f));
+        detailText.gameObject.AddComponent<Outline>().effectColor = Color.white;
+
+        // 안내 문구 (책상 인식 중 등)
+        Transform guide = MakePanel("Guide", root, new Vector2(0.1f, 0.46f), new Vector2(0.9f, 0.54f), cardColor);
+        guideText = MakeText("Text", guide, 50, TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
 
         // 다시 배치 버튼
-        replaceButton = MakeButton("Replace", root, "다시 배치", 34, grayColor, new Vector2(0.68f, 0.8f), new Vector2(0.97f, 0.84f), () => onReplace?.Invoke()).gameObject;
+        replaceButton = MakeButton("Replace", root, "다시 놓기", 34, softColor, new Vector2(0.7f, 0.745f), new Vector2(0.97f, 0.79f), () => onReplace?.Invoke()).gameObject;
 
         // 보기 4개 (2 x 2)
         optionPanel = MakeArea("Options", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.25f));
@@ -121,30 +173,55 @@ public class QuizUI : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             int index = i;
-            optionButtons[i] = MakeButton("Option " + i, optionPanel.transform, "", 54, buttonColor, mins[i], maxs[i], () => onOption?.Invoke(index));
+            optionButtons[i] = MakeButton("Option " + i, optionPanel.transform, "", 58, candy[i], mins[i], maxs[i], () => onOption?.Invoke(index));
             optionLabels[i] = optionButtons[i].GetComponentInChildren<Text>();
         }
 
         // O / X
         oxPanel = MakeArea("OX", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.2f));
-        MakeButton("O", oxPanel.transform, "O", 130, oColor, new Vector2(0f, 0f), new Vector2(0.49f, 1f), () => onOX?.Invoke(true));
-        MakeButton("X", oxPanel.transform, "X", 130, xColor, new Vector2(0.51f, 0f), new Vector2(1f, 1f), () => onOX?.Invoke(false));
+        MakeButton("O", oxPanel.transform, "O", 140, oColor, new Vector2(0f, 0f), new Vector2(0.49f, 1f), () => onOX?.Invoke(true));
+        MakeButton("X", oxPanel.transform, "X", 140, xColor, new Vector2(0.51f, 0f), new Vector2(1f, 1f), () => onOX?.Invoke(false));
 
-        // 답한 뒤: 다시 보기 / 다음 문제
+        // 답한 뒤: 다시 접기 / 다른 전개도 / 다음
         afterPanel = MakeArea("After", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.12f));
-        MakeButton("Replay", afterPanel.transform, "다시 접기", 50, grayColor, new Vector2(0f, 0f), new Vector2(0.38f, 1f), () => onReplay?.Invoke());
-        nextLabel = MakeButton("Next", afterPanel.transform, "다음 문제", 54, buttonColor, new Vector2(0.4f, 0f), new Vector2(1f, 1f), () => onNext?.Invoke()).GetComponentInChildren<Text>();
+        MakeButton("Replay", afterPanel.transform, "다시 접기", 44, softColor, new Vector2(0f, 0f), new Vector2(0.32f, 1f), () => onReplay?.Invoke());
+        altButton = MakeButton("Alternative", afterPanel.transform, "다르게 펼치기", 44, candy[2], new Vector2(0.34f, 0f), new Vector2(0.64f, 1f), () => onAlternative?.Invoke()).gameObject;
+        Button next = MakeButton("Next", afterPanel.transform, "다음", 54, nextColor, new Vector2(0.4f, 0f), new Vector2(1f, 1f), () => onNext?.Invoke());
+        nextLabel = next.GetComponentInChildren<Text>();
+        nextRect = next.GetComponent<RectTransform>();
 
         HidePanels();
         SetResult("", Color.white);
-        SetQuestion("");
-        SetScore("");
+        SetQuestion("꼬마 입체파");
+        SetDetail("");
+        SetStatus("", "", "");
         ShowReplaceButton(false);
 
         if (FindAnyObjectByType<EventSystem>() == null)
         {
             new GameObject("EventSystem", typeof(EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
         }
+    }
+
+    // 둥근 모서리 사각형 스프라이트 (9-slice로 늘려도 모서리가 유지됨)
+    static Sprite MakeRoundedSprite(int size, int radius)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float cx = Mathf.Clamp(x + 0.5f, radius, size - radius);
+                float cy = Mathf.Clamp(y + 0.5f, radius, size - radius);
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
+                pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(radius - d + 0.5f));
+            }
+        }
+        tex.SetPixels(pixels);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
     }
 
     RectTransform MakeRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax)
@@ -167,7 +244,10 @@ public class QuizUI : MonoBehaviour
     Transform MakePanel(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Color color)
     {
         RectTransform rect = MakeRect(name, parent, anchorMin, anchorMax);
-        rect.gameObject.AddComponent<Image>().color = color;
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.sprite = rounded;
+        image.type = Image.Type.Sliced;
+        image.color = color;
         return rect;
     }
 
@@ -177,8 +257,9 @@ public class QuizUI : MonoBehaviour
         Text text = rect.gameObject.AddComponent<Text>();
         text.font = font;
         text.fontSize = size;
+        text.fontStyle = FontStyle.Bold;
         text.alignment = align;
-        text.color = Color.white;
+        text.color = ink;
         text.raycastTarget = false;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -189,6 +270,8 @@ public class QuizUI : MonoBehaviour
     {
         RectTransform rect = MakeRect(name, parent, anchorMin, anchorMax);
         Image image = rect.gameObject.AddComponent<Image>();
+        image.sprite = rounded;
+        image.type = Image.Type.Sliced;
         image.color = color;
         Button button = rect.gameObject.AddComponent<Button>();
         button.onClick.AddListener(onClick);

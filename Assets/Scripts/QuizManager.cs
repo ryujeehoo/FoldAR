@@ -2,24 +2,37 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// 퀴즈 진행: 예측(답 고르기) -> 관찰(전개도 접기) -> 설명(왜 그런지) -> 다음 문제
+// 퀴즈 진행: 예측(제한 시간 안에 답 고르기) -> 관찰(전개도 접기) -> 다음 문제
+// 점수 = 100 x 난이도(별) x (1 + 남은 시간 비율) x (1 + 0.1 x 연속 정답)
 public class QuizManager : MonoBehaviour
 {
     public NetFolder netFolder;
     public QuizUI ui;
-    public int shapeQuestionCount = 6;
-    public int oppositeQuestionCount = 3;
+    public int shapeQuestionCount = 9;
+    public int oppositeQuestionCount = 2;
     public int oxQuestionCount = 3;
+    public int pointsPerLevel = 800;     // 이 점수마다 공간감각 레벨 +1
+
+    // 레벨별 칭호
+    static readonly string[] titles = { "말랑 새싹", "동글 탐험가", "뾰족 건축가", "입체 박사", "꼬마 입체파 대장" };
+    static readonly Color correctColor = new Color(0.25f, 0.75f, 0.45f);
+    static readonly Color wrongColor = new Color(0.95f, 0.42f, 0.38f);
 
     List<NetDef> questions;
     int index;
     int score;
+    int correctCount;
+    int combo;
     bool answered;
     bool started;
     string[] currentOptions;
     bool currentOXAnswer;
     int targetFace;
     int oppositeFace;
+    float timeLimit;
+    float timeLeft;
+    List<NetDef> alternatives;
+    int altIndex;
 
     void Start()
     {
@@ -27,6 +40,7 @@ public class QuizManager : MonoBehaviour
         ui.onOX = OnOX;
         ui.onNext = OnNext;
         ui.onReplay = OnReplay;
+        ui.onAlternative = OnAlternative;
     }
 
     // NetPlacer가 전개도판을 처음 놓았을 때 호출
@@ -39,14 +53,25 @@ public class QuizManager : MonoBehaviour
 
     void StartQuiz()
     {
-        // 모드마다 접는 횟수가 적은 문제부터 (쉬운 것 -> 어려운 것)
+        // 모드마다 별이 적은 문제부터 (쉬운 것 -> 어려운 것)
         questions = NetLibrary.EasyToHard(NetLibrary.ShapeQuestions(), shapeQuestionCount);
         questions.AddRange(NetLibrary.EasyToHard(NetLibrary.OppositeQuestions(), oppositeQuestionCount));
         questions.AddRange(NetLibrary.EasyToHard(NetLibrary.OXQuestions(), oxQuestionCount));
 
         index = 0;
         score = 0;
+        correctCount = 0;
+        combo = 0;
         ShowQuestion();
+    }
+
+    void Update()
+    {
+        if (!started || answered || questions == null || index >= questions.Count) return;
+
+        timeLeft -= Time.deltaTime;
+        ui.SetTimer(Mathf.Clamp01(timeLeft / timeLimit), Mathf.Max(0f, timeLeft));
+        if (timeLeft <= 0f) StartCoroutine(Reveal(false, true));
     }
 
     void ShowQuestion()
@@ -54,12 +79,17 @@ public class QuizManager : MonoBehaviour
         NetDef q = questions[index];
         netFolder.Build(q);
         answered = false;
+        timeLimit = 10f + 5f * q.Stars();   // 어려운 문제일수록 시간을 더 줌
+        timeLeft = timeLimit;
+        alternatives = q.type == QuestionType.Shape ? NetLibrary.Alternatives(q.answer) : new List<NetDef>();
+        altIndex = 0;
         ui.SetResult("", Color.white);
-        UpdateScore();
+        ui.SetDetail("");
+        UpdateStatus();
 
         if (q.type == QuestionType.Shape)
         {
-            ui.SetQuestion("머릿속으로 먼저 접어 보세요\n어떤 입체가 될까요?");
+            ui.SetQuestion("접으면 무엇이 될까?");
             currentOptions = NetLibrary.MakeOptions(q.answer, NetLibrary.ShapeNames);
             ui.ShowOptions(currentOptions);
         }
@@ -75,12 +105,12 @@ public class QuizManager : MonoBehaviour
             Color[] colors = new Color[4];
             for (int i = 0; i < 4; i++) colors[i] = q.faces[System.Array.IndexOf(q.faceNames, currentOptions[i])].color;
 
-            ui.SetQuestion($"접었을 때 {q.faceNames[targetFace]} 면과\n마주 보는 면은 무슨 색일까요?");
+            ui.SetQuestion($"{q.faceNames[targetFace]} 면의 맞은편은?");
             ui.ShowOptions(currentOptions, colors);
         }
         else
         {
-            ui.SetQuestion("이 전개도로\n정육면체를 만들 수 있을까요?");
+            ui.SetQuestion("상자(정육면체)가 될까?");
             currentOXAnswer = netFolder.WillFoldCorrectly();
             ui.ShowOX();
         }
@@ -91,31 +121,68 @@ public class QuizManager : MonoBehaviour
         if (answered) return;
         NetDef q = questions[index];
         string answer = q.type == QuestionType.Shape ? q.answer : q.faceNames[oppositeFace];
-        StartCoroutine(Reveal(currentOptions[i] == answer));
+        StartCoroutine(Reveal(currentOptions[i] == answer, false));
     }
 
     void OnOX(bool o)
     {
         if (answered) return;
-        StartCoroutine(Reveal(o == currentOXAnswer));
+        StartCoroutine(Reveal(o == currentOXAnswer, false));
     }
 
-    // 먼저 접어서 보여 준 다음 정답과 이유를 공개
-    IEnumerator Reveal(bool correct)
+    // 접어서 보여 주고 점수 계산. 틀리면 천천히 펼쳤다가 다시 접어서 보여 줌
+    IEnumerator Reveal(bool correct, bool timeout)
     {
         answered = true;
-        if (correct) score++;
+        NetDef q = questions[index];
+        int oldLevel = Level();
         ui.HidePanels();
-        ui.SetResult("접어서 확인해 볼까요?", Color.white);
+        ui.HideTimer();
+
+        if (correct)
+        {
+            float timeBonus = 1f + timeLeft / timeLimit;
+            float comboBonus = 1f + 0.1f * Mathf.Min(combo, 5);
+            int gained = Mathf.RoundToInt(100f * q.Stars() * timeBonus * comboBonus);
+            score += gained;
+            correctCount++;
+            combo++;
+            ui.SetResult($"정답! +{gained}", correctColor);
+            ui.SetDetail($"별 {q.Stars()} × 시간 {timeBonus:0.0} × 연속 {comboBonus:0.0}");
+        }
+        else
+        {
+            combo = 0;
+            ui.SetResult(timeout ? "시간 끝!" : "아쉬워요!", wrongColor);
+        }
+        UpdateStatus();
 
         netFolder.Fold();
         yield return new WaitUntil(() => !netFolder.IsFolding);
         AfterFold();
 
-        ui.SetResult(correct ? "정답!" : "아쉬워요", correct ? new Color(0.4f, 1f, 0.6f) : new Color(1f, 0.5f, 0.45f));
-        ui.SetQuestion(Explain(questions[index]));
-        UpdateScore();
-        ui.ShowAfterAnswer(index + 1 < questions.Count ? "다음 문제" : "결과 보기");
+        if (!correct)
+        {
+            // 어떻게 접히는지 천천히 다시 보여 주기
+            yield return new WaitForSeconds(0.6f);
+            ui.SetDetail("천천히 펼쳐 볼게요");
+            netFolder.Unfold(0.45f);
+            yield return new WaitUntil(() => !netFolder.IsFolding);
+            yield return new WaitForSeconds(0.4f);
+            netFolder.Fold(0.45f);
+            yield return new WaitUntil(() => !netFolder.IsFolding);
+            AfterFold();
+        }
+
+        ui.SetQuestion(Explain(q));
+        if (Level() > oldLevel) ui.SetDetail($"레벨 업! 공간감각 Lv.{Level()}");
+        else if (!correct) ui.SetDetail("");
+        ShowAfterPanel();
+    }
+
+    void ShowAfterPanel()
+    {
+        ui.ShowAfterAnswer(index + 1 < questions.Count ? "다음" : "결과 보기", alternatives.Count > 1);
     }
 
     // 접은 뒤 강조 표시
@@ -124,41 +191,26 @@ public class QuizManager : MonoBehaviour
         if (questions[index].type == QuestionType.Opposite) netFolder.Highlight(targetFace, oppositeFace);
     }
 
-    // 왜 그런 입체가 되는지 설명
+    // 짧은 설명 (그림이 설명의 대부분을 대신함)
     string Explain(NetDef q)
     {
-        if (q.type == QuestionType.Shape)
-        {
-            int triangles = 0, rects = 0;
-            foreach (FaceDef f in q.faces)
-            {
-                if (f.verts.Length == 3) triangles++;
-                else rects++;
-            }
-            string parts = triangles > 0 && rects > 0 ? $"삼각형 {triangles}개 + 사각형 {rects}개"
-                : triangles > 0 ? $"삼각형 {triangles}개" : $"사각형 {rects}개";
-            return $"{parts}\n→ {q.answer}";
-        }
+        if (q.type == QuestionType.Shape) return $"→ {q.answer}";
         if (q.type == QuestionType.Opposite)
         {
-            string a = q.faceNames[targetFace];
-            string b = q.faceNames[oppositeFace];
-            return $"{a}{(HasBatchim(a) ? "과" : "와")} {b}{(HasBatchim(b) ? "이" : "가")} 마주 봐요\n뒤쪽으로 걸어가서 확인해 보세요!";
+            return $"{q.faceNames[targetFace]} ↔ {q.faceNames[oppositeFace]}\n책상 반대편에서 봐요!";
         }
-        return currentOXAnswer ? "여섯 면이 모두\n다른 자리로 접혀요 → O" : "빨간 두 면이\n같은 자리로 접혀요 → X";
+        return currentOXAnswer ? "O! 여섯 면이 딱 맞아요" : "X! 빨간 면이 겹쳐요";
     }
 
-    // 마지막 글자에 받침이 있는지 (조사 과/와, 이/가 고르기)
-    static bool HasBatchim(string word)
+    int Level()
     {
-        char last = word[word.Length - 1];
-        return last >= 0xAC00 && last <= 0xD7A3 && (last - 0xAC00) % 28 != 0;
+        return 1 + score / pointsPerLevel;
     }
 
-    void UpdateScore()
+    void UpdateStatus()
     {
-        string stars = new string('★', questions[index].Stars()) + new string('☆', 3 - questions[index].Stars());
-        ui.SetScore($"{index + 1} / {questions.Count}   {stars}   점수 {score}");
+        int stars = questions[index].Stars();
+        ui.SetStatus($"Lv.{Level()}  {index + 1}/{questions.Count}", new string('★', stars) + new string('☆', 5 - stars), $"{score}점");
     }
 
     void OnReplay()
@@ -175,7 +227,28 @@ public class QuizManager : MonoBehaviour
         netFolder.Fold();
         yield return new WaitUntil(() => !netFolder.IsFolding);
         AfterFold();
-        ui.ShowAfterAnswer(index + 1 < questions.Count ? "다음 문제" : "결과 보기");
+        ShowAfterPanel();
+    }
+
+    // 같은 입체를 다른 전개도로 펼쳐 보이기 (정육면체 11가지 등)
+    void OnAlternative()
+    {
+        StartCoroutine(ShowAlternative());
+    }
+
+    IEnumerator ShowAlternative()
+    {
+        ui.HidePanels();
+        altIndex = (altIndex + 1) % alternatives.Count;
+        NetDef alt = alternatives[altIndex];
+        netFolder.Build(alt);
+        netFolder.SetFolded();
+        ui.SetDetail($"다른 전개도 {altIndex + 1} / {alternatives.Count}");
+        yield return new WaitForSeconds(0.6f);
+        netFolder.Unfold(0.6f);
+        yield return new WaitUntil(() => !netFolder.IsFolding);
+        ui.SetQuestion($"{alt.answer}도 이렇게 펼쳐져요");
+        ShowAfterPanel();
     }
 
     void OnNext()
@@ -188,10 +261,13 @@ public class QuizManager : MonoBehaviour
         else if (index < questions.Count)
         {
             index = questions.Count;
-            ui.SetQuestion($"끝! {questions.Count}문제 중 {score}개 맞혔어요");
-            ui.SetScore("");
-            ui.SetResult("", Color.white);
-            ui.ShowAfterAnswer("처음부터");
+            string title = titles[Mathf.Min(Level() - 1, titles.Length - 1)];
+            ui.SetQuestion($"공간감각 Lv.{Level()}\n{title}");
+            ui.SetResult($"{score}점", correctColor);
+            ui.SetDetail($"{questions.Count}문제 중 {correctCount}개 정답");
+            ui.SetStatus("", "", "");
+            ui.HideTimer();
+            ui.ShowAfterAnswer("처음부터", false);
         }
         else
         {

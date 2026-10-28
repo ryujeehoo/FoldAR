@@ -55,11 +55,11 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 0
     m_Colors:
-    - _BaseColor: {r: 0.3, g: 0.85, b: 1, a: 0.7}
-    - _Color: {r: 0.29999998, g: 0.85, b: 1, a: 0.7}
+    - _BaseColor: {r: 1, g: 0.62, b: 0.7, a: 0.75}
+    - _Color: {r: 1, g: 0.62, b: 0.7, a: 0.75}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
---- !u!114 &5635426262747404849
+--- !u!114 &6391146783118191277
 MonoBehaviour:
   m_ObjectHideFlags: 11
   m_CorrespondingSourceObject: {fileID: 0}
