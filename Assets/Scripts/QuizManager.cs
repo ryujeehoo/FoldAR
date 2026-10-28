@@ -14,7 +14,7 @@ public class QuizManager : MonoBehaviour
     public int pointsPerLevel = 800;     // 이 점수마다 공간감각 레벨 +1
 
     // 레벨별 칭호
-    static readonly string[] titles = { "말랑 새싹", "동글 탐험가", "뾰족 건축가", "입체 박사", "꼬마 입체파 대장" };
+    static readonly string[] titles = { "말랑 새싹", "동글 탐험가", "뾰족 건축가", "입체 박사", "입체파 키드 대장" };
     static readonly Color correctColor = new Color(0.25f, 0.75f, 0.45f);
     static readonly Color wrongColor = new Color(0.95f, 0.42f, 0.38f);
 

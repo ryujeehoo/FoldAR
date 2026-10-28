@@ -114,7 +114,7 @@ public static class FoldARBuilder
     {
         // 스크립트 기본값이 바뀌어도 반영되도록 매번 씬을 새로 만듦
         BuildScene();
-        PlayerSettings.productName = "꼬마 입체파";
+        PlayerSettings.productName = "입체파 키드";
         Directory.CreateDirectory("Builds");
         var options = new BuildPlayerOptions
         {

@@ -192,7 +192,7 @@ public class QuizUI : MonoBehaviour
 
         HidePanels();
         SetResult("", Color.white);
-        SetQuestion("꼬마 입체파");
+        SetQuestion("입체파 키드");
         SetDetail("");
         SetStatus("", "", "");
         ShowReplaceButton(false);
