@@ -8,10 +8,12 @@ using UnityEngine;
 public class NetFolder : MonoBehaviour
 {
     public Material faceMaterial;
-    public float faceSize = 0.08f;         // 전개도 한 칸의 실제 크기 (미터)
-    public float maxNetSize = 0.36f;       // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
+    public float faceSize = 0.1f;          // 전개도 한 칸의 실제 크기 (미터)
+    public float maxNetSize = 0.45f;       // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
     public float foldTimePerFace = 0.45f;  // 면 하나가 접히는 시간
+    public float maxFoldTime = 4.5f;       // 면이 많아도 전체 접기는 이 시간 안에
     public float gap = 0.03f;              // 면 사이 틈 (종이 조각처럼 보이게)
+    public float popScale = 1.2f;          // 정답일 때 커지는 비율
     public Color overlapColor = new Color(0.9f, 0.2f, 0.2f);
     public Color dimColor = new Color(0.85f, 0.85f, 0.85f);
 
@@ -21,11 +23,22 @@ public class NetFolder : MonoBehaviour
     readonly List<Transform> hinges = new List<Transform>();
     readonly List<Vector3> hingeAxes = new List<Vector3>();
     readonly List<Renderer> faceRenderers = new List<Renderer>();
+    readonly List<Mesh> faceMeshes = new List<Mesh>();
     float[] angles;
     Coroutine foldRoutine;
     float unit;                            // 이번 전개도에 실제로 쓰는 한 칸 크기
 
+    // 전개도판 위치 효과: 오목한 입체가 책상 아래로 들어가지 않게 들어 올리기, 시작 큐브 통통 튀기, 정답 커지기
+    Vector3 rootBase;
+    float liftHeight;
+    float liftProgress;
+    float bounce;
+    float scale = 1f;
+    Vector3 scalePivot;
+    float currentGap;
+
     public bool IsFolding { get; private set; }
+    public bool Idle { get; set; }         // 시작 큐브가 통통 튀는 중
 
     public void Build(NetDef net)
     {
@@ -44,13 +57,14 @@ public class NetFolder : MonoBehaviour
             }
         }
 
-        // 큰 전개도(도넛 등)는 책상 위에 들어가도록 한 칸 크기를 줄임
+        // 큰 전개도(도넛, 원기둥 등)는 책상 위에 들어가도록 한 칸 크기를 줄임
         float extent = Mathf.Max(max.x - min.x, max.y - min.y);
         unit = Mathf.Min(faceSize, maxNetSize / extent);
 
         netRoot = new GameObject("Net").transform;
         netRoot.SetParent(transform, false);
-        netRoot.localPosition = -ToLocal((min + max) * 0.5f) + Vector3.up * 0.003f;
+        rootBase = -ToLocal((min + max) * 0.5f) + Vector3.up * 0.003f;
+        currentGap = gap;
 
         for (int i = 0; i < net.faces.Count; i++)
         {
@@ -82,6 +96,26 @@ public class NetFolder : MonoBehaviour
             }
             faceObjects.Add(face.transform);
         }
+
+        // 뾰족 큐브처럼 오목한 입체는 다 접으면 책상 아래로 내려가므로, 접히는 만큼 들어 올림
+        SetAllAngles(1f);
+        float lowest = 0f;
+        foreach (Transform face in faceObjects)
+        {
+            foreach (Vector3 v in face.GetComponent<MeshFilter>().sharedMesh.vertices)
+            {
+                lowest = Mathf.Min(lowest, netRoot.InverseTransformPoint(face.TransformPoint(v)).y);
+            }
+        }
+        liftHeight = -lowest;
+        SetAllAngles(0f);
+    }
+
+    void Update()
+    {
+        if (netRoot == null) return;
+        bounce = Idle ? 0.015f * Mathf.Abs(Mathf.Sin(Time.time * 4f)) : 0f;
+        UpdateRoot();
     }
 
     // speed < 1 이면 천천히 (틀렸을 때 천천히 다시 보여 주기)
@@ -99,6 +133,62 @@ public class NetFolder : MonoBehaviour
     public void SetFolded()
     {
         SetAllAngles(1f);
+    }
+
+    // 정답! 면 사이 틈이 닫히며 하나로 합쳐지고, 통 커지면서 별이 튀어나옴
+    public void Celebrate()
+    {
+        if (currentNet == null) return;
+        if (foldRoutine != null) StopCoroutine(foldRoutine);
+        foldRoutine = StartCoroutine(CelebrateSequence());
+    }
+
+    IEnumerator CelebrateSequence()
+    {
+        IsFolding = true;
+
+        // 바닥 가운데를 기준으로 커지게 (책상에 붙은 채로)
+        Vector3 center = Vector3.zero;
+        foreach (Vector3 c in FaceCenters()) center += c;
+        center /= faceObjects.Count;
+        Vector3 rootPos = rootBase + Vector3.up * (liftHeight * liftProgress);
+        scalePivot = rootPos + new Vector3(center.x, 0f, center.z);
+
+        float time = 0f;
+        const float duration = 0.6f;
+        bool burst = false;
+        while (time < duration)
+        {
+            time += Time.deltaTime;
+            float t = Mathf.Clamp01(time / duration);
+            ApplyGap(Mathf.Lerp(gap, 0f, Mathf.SmoothStep(0f, 1f, t * 2f)));
+            // 살짝 넘쳤다가 돌아오는 탄성
+            scale = 1f + (popScale - 1f) * EaseOutBack(t);
+            if (!burst && t > 0.35f)
+            {
+                burst = true;
+                Bounds b = WorldBounds();
+                StarBurst.Spawn(b.center + Vector3.up * b.extents.y, Mathf.Max(b.extents.x, b.extents.z), faceMaterial);
+            }
+            yield return null;
+        }
+        ApplyGap(0f);
+        scale = popScale;
+
+        IsFolding = false;
+        foldRoutine = null;
+    }
+
+    // 화면을 누른 곳이 지금 입체 위인지 (시작 큐브 누르기용)
+    public bool HitTest(Vector2 screenPos, Camera cam)
+    {
+        if (netRoot == null || cam == null) return false;
+        Bounds b = WorldBounds();
+        Vector3 center = cam.WorldToScreenPoint(b.center);
+        if (center.z < 0f) return false;
+        Vector3 edge = cam.WorldToScreenPoint(b.center + cam.transform.right * b.extents.magnitude);
+        float radius = Vector2.Distance(center, edge) * 1.4f;   // 아이 손가락도 잘 맞게 넉넉히
+        return Vector2.Distance(center, screenPos) < radius;
     }
 
     // 실제로 끝까지 접어 보고 면이 겹치지 않으면 true (O/X 정답 계산용)
@@ -151,13 +241,30 @@ public class NetFolder : MonoBehaviour
     {
         if (currentNet == null) return;
         if (foldRoutine != null) StopCoroutine(foldRoutine);
-        foldRoutine = StartCoroutine(FoldSequence(folding, foldTimePerFace / speed));
+        // 면이 많은 전개도(뾰족 큐브 24면)도 너무 오래 걸리지 않게
+        float timePerFace = Mathf.Min(foldTimePerFace, maxFoldTime / Mathf.Max(1, currentNet.faces.Count - 1));
+        foldRoutine = StartCoroutine(FoldSequence(folding, timePerFace / speed));
     }
 
     IEnumerator FoldSequence(bool folding, float timePerFace)
     {
         IsFolding = true;
         ResetColors();
+
+        // 정답 효과로 커져 있으면 먼저 원래대로
+        if (scale != 1f || currentGap != gap)
+        {
+            float startScale = scale, startGap = currentGap;
+            for (float time = 0f; time < 0.3f; time += Time.deltaTime)
+            {
+                float t = Mathf.SmoothStep(0f, 1f, time / 0.3f);
+                scale = Mathf.Lerp(startScale, 1f, t);
+                ApplyGap(Mathf.Lerp(startGap, gap, t));
+                yield return null;
+            }
+            scale = 1f;
+            ApplyGap(gap);
+        }
 
         int count = currentNet.faces.Count;
         for (int k = 1; k < count; k++)
@@ -191,6 +298,7 @@ public class NetFolder : MonoBehaviour
     {
         angles[i] = angle;
         hinges[i].localRotation = Quaternion.AngleAxis(angle, hingeAxes[i]);
+        UpdateLift();
     }
 
     void SetAllAngles(float t)
@@ -198,6 +306,40 @@ public class NetFolder : MonoBehaviour
         for (int i = 0; i < currentNet.faces.Count; i++)
         {
             if (hinges[i] != null) SetAngle(i, currentNet.faces[i].foldAngle * t);
+        }
+    }
+
+    // 접힌 정도(0~1)만큼 전개도판을 들어 올림
+    void UpdateLift()
+    {
+        float sum = 0f;
+        int count = 0;
+        for (int i = 0; i < angles.Length; i++)
+        {
+            if (hinges.Count <= i || hinges[i] == null) continue;
+            sum += angles[i] / currentNet.faces[i].foldAngle;
+            count++;
+        }
+        liftProgress = count > 0 ? sum / count : 0f;
+        UpdateRoot();
+    }
+
+    void UpdateRoot()
+    {
+        Vector3 pos = rootBase + Vector3.up * (liftHeight * liftProgress + bounce);
+        if (scale != 1f) pos = scalePivot + (pos - scalePivot) * scale;
+        netRoot.localPosition = pos;
+        netRoot.localScale = Vector3.one * scale;
+    }
+
+    // 면 사이 틈 크기를 바꿔 면 메시를 다시 만듦 (0이면 틈 없이 하나로 붙음)
+    void ApplyGap(float g)
+    {
+        currentGap = g;
+        for (int i = 0; i < faceMeshes.Count; i++)
+        {
+            faceMeshes[i].vertices = FaceVertices(currentNet.faces[i].verts, g);
+            faceMeshes[i].RecalculateBounds();
         }
     }
 
@@ -234,6 +376,13 @@ public class NetFolder : MonoBehaviour
         return centers;
     }
 
+    Bounds WorldBounds()
+    {
+        Bounds b = faceRenderers[0].bounds;
+        foreach (Renderer r in faceRenderers) b.Encapsulate(r.bounds);
+        return b;
+    }
+
     void ResetColors()
     {
         for (int i = 0; i < faceRenderers.Count; i++) faceRenderers[i].material.color = currentNet.faces[i].color;
@@ -244,11 +393,16 @@ public class NetFolder : MonoBehaviour
         if (foldRoutine != null) StopCoroutine(foldRoutine);
         foldRoutine = null;
         IsFolding = false;
+        Idle = false;
+        bounce = 0f;
+        scale = 1f;
+        liftProgress = 0f;
         if (netRoot != null) Destroy(netRoot.gameObject);
         faceObjects.Clear();
         hinges.Clear();
         hingeAxes.Clear();
         faceRenderers.Clear();
+        faceMeshes.Clear();
     }
 
     GameObject CreateFaceObject(int index, FaceDef f)
@@ -257,6 +411,7 @@ public class NetFolder : MonoBehaviour
         MeshFilter filter = face.AddComponent<MeshFilter>();
         MeshRenderer meshRenderer = face.AddComponent<MeshRenderer>();
         filter.mesh = CreateFaceMesh(f.verts);
+        faceMeshes.Add(filter.mesh);
 
         Material mat = faceMaterial != null ? new Material(faceMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
         mat.color = f.color;
@@ -269,15 +424,6 @@ public class NetFolder : MonoBehaviour
     Mesh CreateFaceMesh(Vector2[] verts2D)
     {
         int n = verts2D.Length;
-        Vector2 center = Centroid(verts2D);
-        Vector3[] vertices = new Vector3[n * 2];
-        for (int i = 0; i < n; i++)
-        {
-            Vector2 v = Vector2.Lerp(verts2D[i], center, gap);
-            vertices[i] = ToLocal(v);
-            vertices[i + n] = ToLocal(v);
-        }
-
         int[] triangles = new int[(n - 2) * 6];
         int t = 0;
         for (int i = 1; i < n - 1; i++)
@@ -293,11 +439,31 @@ public class NetFolder : MonoBehaviour
         }
 
         Mesh mesh = new Mesh();
-        mesh.vertices = vertices;
+        mesh.vertices = FaceVertices(verts2D, gap);
         mesh.triangles = triangles;
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         return mesh;
+    }
+
+    Vector3[] FaceVertices(Vector2[] verts2D, float g)
+    {
+        int n = verts2D.Length;
+        Vector2 center = Centroid(verts2D);
+        Vector3[] vertices = new Vector3[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 v = Vector2.Lerp(verts2D[i], center, g);
+            vertices[i] = ToLocal(v);
+            vertices[i + n] = ToLocal(v);
+        }
+        return vertices;
+    }
+
+    static float EaseOutBack(float t)
+    {
+        const float c1 = 1.70158f, c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
     }
 
     // 전개도 좌표(2D)를 바닥 평면(XZ) 좌표로 변환

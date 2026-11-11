@@ -4,31 +4,46 @@ using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 
 // 수업 때 만든 ObjectManager를 응용: 바닥을 인식해 인디케이터를 띄우고, 터치하면 전개도판을 놓음
+// 흐름: 인트로 -> 책상 찾기 안내 -> 터치해서 시작 큐브 놓기 -> 큐브를 누르면 게임 시작
 public class NetPlacer : MonoBehaviour
 {
     public GameObject indicator;
     public GameObject board;          // NetFolder가 붙은 전개도판
     public QuizManager quizManager;
     public QuizUI ui;
+    public float scanHintTime = 8f;   // 찾는 중 막대가 거의 다 차는 데 걸리는 시간
 
     ARRaycastManager arManager;
+    ARPlaneManager planeManager;
     ShapeTouchController boardTouch;
+    NetFolder netFolder;
     readonly List<ARRaycastHit> hitInfos = new List<ARRaycastHit>();
-    bool isPlacing = true;
+    bool isPlacing;
+    float scanTime;
 
     void Start()
     {
         arManager = FindAnyObjectByType<ARRaycastManager>();
+        planeManager = FindAnyObjectByType<ARPlaneManager>();
         boardTouch = board.GetComponent<ShapeTouchController>();
+        netFolder = board.GetComponent<NetFolder>();
         indicator.SetActive(false);
         board.SetActive(false);
         ui.onReplace = StartPlacing;
-        ui.SetGuide("책상 위를 천천히 비춰 주세요");
+        ui.onStart = StartScanning;   // 인트로의 "시작하기" 버튼
     }
 
     void Update()
     {
-        if (!isPlacing) return;
+        if (!isPlacing)
+        {
+            // 책상 위 시작 큐브를 누르면 게임 시작
+            if (quizManager.WaitingStart && TouchBegan(out Vector2 tap) && !QuizUI.IsOverUI(tap) && netFolder.HitTest(tap, Camera.main))
+            {
+                quizManager.BeginGame();
+            }
+            return;
+        }
 
         DetectGround();
 
@@ -39,12 +54,19 @@ public class NetPlacer : MonoBehaviour
         }
     }
 
+    void StartScanning()
+    {
+        isPlacing = true;
+        scanTime = 0f;
+        ui.ShowScanGuide(true);
+    }
+
     public void StartPlacing()
     {
         isPlacing = true;
         if (boardTouch != null) boardTouch.enabled = false;
         ui.ShowReplaceButton(false);
-        ui.SetGuide("놓을 곳을 터치하세요");
+        ui.SetGuide("놓을 곳을 터치하세요", Icons.Kind.Star);
     }
 
     void Place()
@@ -61,6 +83,7 @@ public class NetPlacer : MonoBehaviour
         indicator.SetActive(false);
         if (boardTouch != null) boardTouch.enabled = true;
         ui.SetGuide("");
+        ui.ShowScanGuide(false);
         ui.ShowReplaceButton(true);
         quizManager.OnPlaced();
     }
@@ -75,11 +98,26 @@ public class NetPlacer : MonoBehaviour
             indicator.SetActive(true);
             indicator.transform.position = hitInfos[0].pose.position;
             indicator.transform.rotation = hitInfos[0].pose.rotation;
-            ui.SetGuide(board.activeSelf ? "놓을 곳을 터치하세요" : "책상을 찾았어요! 화면을 터치하세요");
+            ui.ShowScanGuide(false);
+            if (board.activeSelf) ui.SetGuide("놓을 곳을 터치하세요", Icons.Kind.Star);
+            else ui.SetGuide("책상을 찾았어요! 터치해서 큐브를 놓아요", Icons.Kind.Happy);
+            return;
         }
-        else
+
+        indicator.SetActive(false);
+        bool anyPlane = planeManager != null && planeManager.trackables.count > 0;
+        if (anyPlane)
         {
-            indicator.SetActive(false);
+            // 평면은 찾았지만 화면 가운데가 책상 밖을 보고 있음
+            ui.ShowScanGuide(false);
+            ui.SetGuide("화면 가운데를 책상에 맞춰 주세요", Icons.Kind.Arrows);
+        }
+        else if (!board.activeSelf)
+        {
+            // 아직 아무 평면도 없음: 안내 카드와 찾는 중 막대
+            scanTime += Time.deltaTime;
+            ui.SetGuide("");
+            ui.ShowScanGuide(true, Mathf.Min(0.9f, scanTime / scanHintTime));
         }
     }
 

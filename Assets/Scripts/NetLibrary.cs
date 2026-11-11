@@ -15,6 +15,13 @@ public static class NetLibrary
 
     public static readonly string[] ShapeNames = { Cube, Cuboid, TriPrism, SquarePyramid, Tetrahedron, PentaPyramid, Octahedron, Donut };
 
+    // 챌린저 단계: 둥근 모양, 꼬인 모양, 뾰족한 모양
+    public const string Cylinder = "원기둥";
+    public const string Cone = "원뿔";
+    public const string TwistedPrism = "꼬인 기둥";
+    public const string SpikyCube = "뾰족 큐브";
+    public static readonly string[] ChallengeNames = { Cylinder, Cone, TwistedPrism, SpikyCube };
+
     // 마주 보는 면 문제에 쓰는 색 이름
     public static readonly string[] ColorNames = { "빨강", "노랑", "초록", "파랑", "보라", "주황" };
     public static readonly Color[] NamedColors =
@@ -91,6 +98,31 @@ public static class NetLibrary
 
         foreach (NetDef net in list) net.type = QuestionType.Shape;
         return list;
+    }
+
+    // 챌린저 단계 (전개도 좌표는 ChallengeNets.cs)
+    public static List<NetDef> ChallengeQuestions()
+    {
+        List<NetDef> list = new List<NetDef>
+        {
+            ChallengeNets.Cylinder(), ChallengeNets.Cone(), ChallengeNets.TwistedPrism(), ChallengeNets.SpikyCube(),
+        };
+        foreach (NetDef net in list) net.type = QuestionType.Shape;
+        return list;
+    }
+
+    public static bool IsChallenge(NetDef net)
+    {
+        return System.Array.IndexOf(ChallengeNames, net.answer) >= 0;
+    }
+
+    // 책상 위에 처음 놓이는 시작 큐브 (누르면 펼쳐지면서 게임 시작)
+    public static NetDef StartCube()
+    {
+        return NetBuilder.FromGrid(Cube, null, null,
+            ".X..",
+            "XXXX",
+            ".X..");
     }
 
     // 정팔면체: 정삼각형 8개. (부모 면, 모서리) 순서는 시뮬레이션으로 겹치지 않는 것을 찾음

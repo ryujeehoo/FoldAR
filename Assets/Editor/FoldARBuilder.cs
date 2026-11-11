@@ -88,7 +88,7 @@ public static class FoldARBuilder
         GameObject board = new GameObject("NetBoard");
         NetFolder folder = board.AddComponent<NetFolder>();
         folder.faceMaterial = faceMat;
-        folder.faceSize = 0.06f;
+        folder.faceSize = 0.1f;   // 정육면체 한 변 10cm (책상 위에서 잘 보이게)
         board.AddComponent<ShapeTouchController>();
 
         // 퀴즈 시스템

@@ -121,6 +121,12 @@ public static class NetBuilder
         return AddChild(net, parent, verts, a, b, foldAngle);
     }
 
+    // 좌표를 직접 준 면을 붙임 (시뮬레이션으로 만든 챌린저 전개도용)
+    public static int AddFace(NetDef net, int parent, Vector2[] verts, Vector2 hingeA, Vector2 hingeB, float foldAngle)
+    {
+        return AddChild(net, parent, verts, hingeA, hingeB, foldAngle);
+    }
+
     // 격자 모양 전개도 (정육면체, 직육면체)
     // rows: 위에서부터 한 줄씩, 'X' = 면이 있는 칸
     // colWidths, rowHeights: 칸마다 다른 크기를 주면 직육면체가 됨 (null이면 모두 1)

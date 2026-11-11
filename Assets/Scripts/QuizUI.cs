@@ -13,12 +13,16 @@ public class QuizUI : MonoBehaviour
     public System.Action onReplay;
     public System.Action onReplace;
     public System.Action onAlternative;
+    public System.Action onStart;
 
     Font font;
     Sprite rounded;
     Text questionText, levelText, starText, scoreText, resultText, detailText, guideText, nextLabel, timerText;
-    GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton;
-    Image timerFill;
+    GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton, introPanel, scanPanel;
+    Image timerFill, scanFill, feedbackIcon, guideIcon;
+    RectTransform introBuddy;
+    readonly System.Collections.Generic.List<RectTransform> floaters = new System.Collections.Generic.List<RectTransform>();
+    float feedbackTime = -1f;
     RectTransform nextRect;
     readonly Text[] optionLabels = new Text[4];
     readonly Button[] optionButtons = new Button[4];
@@ -57,7 +61,62 @@ public class QuizUI : MonoBehaviour
 
     public void SetQuestion(string text) { questionText.text = text; }
     public void SetDetail(string text) { detailText.text = text; }
-    public void SetGuide(string text) { guideText.text = text; guideText.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(text)); }
+
+    // icon: 안내 문구 왼쪽에 붙는 아이콘 (없으면 null)
+    public void SetGuide(string text, Icons.Kind? icon = null)
+    {
+        guideText.text = text;
+        guideText.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(text));
+        guideIcon.gameObject.SetActive(icon.HasValue);
+        if (icon.HasValue) guideIcon.sprite = Icons.Get(icon.Value);
+        guideText.rectTransform.anchorMin = new Vector2(icon.HasValue ? 0.2f : 0.04f, 0f);
+    }
+
+    // 책상 찾기 안내 카드 (팁 3개 + 찾는 중 막대)
+    public void ShowScanGuide(bool show, float progress = 0f)
+    {
+        scanPanel.SetActive(show);
+        scanFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+    }
+
+    // 정답/오답 표정 아이콘이 톡 튀어나옴
+    public void ShowFeedback(bool correct)
+    {
+        feedbackIcon.sprite = Icons.Get(correct ? Icons.Kind.Happy : Icons.Kind.Oops);
+        feedbackIcon.gameObject.SetActive(true);
+        feedbackTime = 0f;
+    }
+
+    public void HideFeedback()
+    {
+        feedbackIcon.gameObject.SetActive(false);
+        feedbackTime = -1f;
+    }
+
+    void Update()
+    {
+        // 인트로 아이콘들이 둥실둥실
+        if (introPanel.activeSelf)
+        {
+            for (int i = 0; i < floaters.Count; i++)
+            {
+                floaters[i].localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 1.5f + i) * 12f);
+                floaters[i].localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Time.time * 2f + i * 1.7f));
+            }
+            introBuddy.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 2.5f) * 6f);
+            introBuddy.anchoredPosition = new Vector2(0f, Mathf.Abs(Mathf.Sin(Time.time * 3f)) * 30f);
+        }
+
+        // 표정 아이콘: 0에서 크게 튀어나왔다가 제자리
+        if (feedbackTime >= 0f)
+        {
+            feedbackTime += Time.deltaTime;
+            float t = Mathf.Clamp01(feedbackTime / 0.5f);
+            float s = t < 1f ? Mathf.Sin(t * Mathf.PI * 0.75f) / Mathf.Sin(Mathf.PI * 0.75f) : 1f;
+            feedbackIcon.rectTransform.localScale = Vector3.one * s;
+            feedbackIcon.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(feedbackTime * 6f) * 8f);
+        }
+    }
 
     public void SetStatus(string level, string stars, string score)
     {
@@ -159,9 +218,36 @@ public class QuizUI : MonoBehaviour
         detailText = MakeText("Detail", root, 42, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.655f), new Vector2(0.95f, 0.7f));
         detailText.gameObject.AddComponent<Outline>().effectColor = Color.white;
 
-        // 안내 문구 (책상 인식 중 등)
-        Transform guide = MakePanel("Guide", root, new Vector2(0.1f, 0.46f), new Vector2(0.9f, 0.54f), cardColor);
-        guideText = MakeText("Text", guide, 50, TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
+        // 정답/오답 표정 아이콘 (결과 글자 왼쪽 위)
+        feedbackIcon = MakeIcon("Feedback", root, Icons.Kind.Happy, new Vector2(0.03f, 0.68f), new Vector2(0.21f, 0.79f));
+        feedbackIcon.preserveAspect = true;
+        feedbackIcon.gameObject.SetActive(false);
+
+        // 안내 문구 (책상 찾음, 큐브 누르기 등)
+        Transform guide = MakePanel("Guide", root, new Vector2(0.06f, 0.6f), new Vector2(0.94f, 0.68f), cardColor);
+        guideText = MakeText("Text", guide, 46, TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
+        guideIcon = MakeIcon("Icon", guide, Icons.Kind.Star, new Vector2(0.03f, 0.1f), new Vector2(0.17f, 0.9f));
+        guideIcon.preserveAspect = true;
+
+        // 책상 찾기 안내 카드
+        scanPanel = MakePanel("ScanGuide", root, new Vector2(0.06f, 0.06f), new Vector2(0.94f, 0.5f), cardColor).gameObject;
+        Text scanTitle = MakeText("Title", scanPanel.transform, 64, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.8f), new Vector2(0.95f, 0.96f));
+        scanTitle.text = "책상을 찾아 주세요";
+        string[] tips = { "밝은 곳에서 해요", "무늬 없는 책상엔 책을 올려 두세요", "폰을 천천히 좌우로 움직여요" };
+        Icons.Kind[] tipIcons = { Icons.Kind.Sun, Icons.Kind.Book, Icons.Kind.Arrows };
+        for (int i = 0; i < tips.Length; i++)
+        {
+            float top = 0.76f - i * 0.17f;
+            Image icon = MakeIcon("TipIcon" + i, scanPanel.transform, tipIcons[i], new Vector2(0.05f, top - 0.15f), new Vector2(0.18f, top));
+            icon.preserveAspect = true;
+            Text tip = MakeText("Tip" + i, scanPanel.transform, 42, TextAnchor.MiddleLeft, new Vector2(0.21f, top - 0.15f), new Vector2(0.97f, top));
+            tip.text = tips[i];
+        }
+        Transform scanTrack = MakePanel("Track", scanPanel.transform, new Vector2(0.06f, 0.08f), new Vector2(0.7f, 0.17f), softColor);
+        scanFill = MakePanel("Fill", scanTrack, Vector2.zero, new Vector2(0f, 1f), candy[0]).GetComponent<Image>();
+        Text scanLabel = MakeText("Label", scanPanel.transform, 40, TextAnchor.MiddleCenter, new Vector2(0.7f, 0.05f), new Vector2(0.97f, 0.2f));
+        scanLabel.text = "찾는 중…";
+        scanPanel.SetActive(false);
 
         // 다시 배치 버튼
         replaceButton = MakeButton("Replace", root, "다시 놓기", 34, softColor, new Vector2(0.7f, 0.745f), new Vector2(0.97f, 0.79f), () => onReplace?.Invoke()).gameObject;
@@ -190,17 +276,72 @@ public class QuizUI : MonoBehaviour
         nextLabel = next.GetComponentInChildren<Text>();
         nextRect = next.GetComponent<RectTransform>();
 
+        BuildIntro(root);
+
         HidePanels();
         SetResult("", Color.white);
         SetQuestion("입체파 키드");
         SetDetail("");
         SetStatus("", "", "");
+        SetGuide("");
         ShowReplaceButton(false);
 
         if (FindAnyObjectByType<EventSystem>() == null)
         {
             new GameObject("EventSystem", typeof(EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
         }
+    }
+
+    // 시작 화면: 큐브 친구 + 제목 + 둥실둥실 별·하트 + 시작 버튼
+    void BuildIntro(Transform root)
+    {
+        RectTransform panel = MakeRect("Intro", root, Vector2.zero, Vector2.one);
+        panel.gameObject.AddComponent<Image>().color = new Color(1f, 0.97f, 0.93f, 0.97f);
+        introPanel = panel.gameObject;
+
+        Icons.Kind[] deco = { Icons.Kind.Star, Icons.Kind.Heart, Icons.Kind.Star, Icons.Kind.Heart, Icons.Kind.Star, Icons.Kind.Star };
+        Vector2[] spots = { new Vector2(0.12f, 0.88f), new Vector2(0.84f, 0.9f), new Vector2(0.88f, 0.6f), new Vector2(0.1f, 0.55f), new Vector2(0.2f, 0.3f), new Vector2(0.82f, 0.32f) };
+        for (int i = 0; i < deco.Length; i++)
+        {
+            float half = i % 2 == 0 ? 0.07f : 0.055f;
+            Image icon = MakeIcon("Deco" + i, panel, deco[i], spots[i] - new Vector2(half, half * 0.56f), spots[i] + new Vector2(half, half * 0.56f));
+            icon.preserveAspect = true;
+            floaters.Add(icon.rectTransform);
+        }
+
+        RectTransform buddyArea = MakeRect("BuddyArea", panel, new Vector2(0.27f, 0.58f), new Vector2(0.73f, 0.84f));
+        Image buddy = MakeIcon("CubeBuddy", buddyArea, Icons.Kind.CubeBuddy, Vector2.zero, Vector2.one);
+        buddy.preserveAspect = true;
+        introBuddy = buddy.rectTransform;
+
+        Text title = MakeText("Title", panel, 140, TextAnchor.MiddleCenter, new Vector2(0f, 0.44f), new Vector2(1f, 0.56f));
+        title.text = "입체파 키드";
+        title.color = new Color(0.88f, 0.42f, 0.4f);
+        Outline titleOutline = title.gameObject.AddComponent<Outline>();
+        titleOutline.effectColor = Color.white;
+        titleOutline.effectDistance = new Vector2(5, -5);
+
+        Text sub = MakeText("Subtitle", panel, 50, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.36f), new Vector2(0.95f, 0.44f));
+        sub.text = "접고 펼치는 말랑말랑 두뇌교실";
+
+        MakeButton("Start", panel, "시작하기!", 78, nextColor, new Vector2(0.18f, 0.14f), new Vector2(0.82f, 0.25f), () =>
+        {
+            introPanel.SetActive(false);
+            onStart?.Invoke();
+        });
+
+        Text hint = MakeText("Hint", panel, 38, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.06f), new Vector2(0.95f, 0.12f));
+        hint.text = "책상 앞에 앉아서 시작해요";
+        hint.color = new Color(0.36f, 0.39f, 0.47f);
+    }
+
+    Image MakeIcon(string name, Transform parent, Icons.Kind kind, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        RectTransform rect = MakeRect(name, parent, anchorMin, anchorMax);
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.sprite = Icons.Get(kind);
+        image.raycastTarget = false;
+        return image;
     }
 
     // 둥근 모서리 사각형 스프라이트 (9-slice로 늘려도 모서리가 유지됨)

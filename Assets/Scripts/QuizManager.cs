@@ -11,6 +11,7 @@ public class QuizManager : MonoBehaviour
     public int shapeQuestionCount = 9;
     public int oppositeQuestionCount = 2;
     public int oxQuestionCount = 3;
+    public int challengeQuestionCount = 2;  // 마지막 챌린저 단계
     public int pointsPerLevel = 800;     // 이 점수마다 공간감각 레벨 +1
 
     // 레벨별 칭호
@@ -25,6 +26,7 @@ public class QuizManager : MonoBehaviour
     int combo;
     bool answered;
     bool started;
+    bool waitingStart;
     string[] currentOptions;
     bool currentOXAnswer;
     int targetFace;
@@ -43,10 +45,37 @@ public class QuizManager : MonoBehaviour
         ui.onAlternative = OnAlternative;
     }
 
-    // NetPlacer가 전개도판을 처음 놓았을 때 호출
+    public bool WaitingStart => waitingStart;
+
+    // NetPlacer가 전개도판을 처음 놓았을 때 호출: 시작 큐브를 책상 위에 툭 올려 둠
     public void OnPlaced()
     {
         if (started) return;
+        if (!waitingStart)
+        {
+            netFolder.Build(NetLibrary.StartCube());
+            netFolder.SetFolded();
+            netFolder.Idle = true;
+            waitingStart = true;
+        }
+        ui.SetGuide("큐브를 톡! 눌러서 시작해요", Icons.Kind.CubeBuddy);
+    }
+
+    // 시작 큐브를 누르면 펼쳐지면서 첫 문제 시작
+    public void BeginGame()
+    {
+        if (!waitingStart) return;
+        waitingStart = false;
+        StartCoroutine(OpenStartCube());
+    }
+
+    IEnumerator OpenStartCube()
+    {
+        ui.SetGuide("");
+        netFolder.Idle = false;
+        netFolder.Unfold(1.5f);
+        yield return new WaitUntil(() => !netFolder.IsFolding);
+        yield return new WaitForSeconds(0.3f);
         started = true;
         StartQuiz();
     }
@@ -57,6 +86,7 @@ public class QuizManager : MonoBehaviour
         questions = NetLibrary.EasyToHard(NetLibrary.ShapeQuestions(), shapeQuestionCount);
         questions.AddRange(NetLibrary.EasyToHard(NetLibrary.OppositeQuestions(), oppositeQuestionCount));
         questions.AddRange(NetLibrary.EasyToHard(NetLibrary.OXQuestions(), oxQuestionCount));
+        questions.AddRange(NetLibrary.EasyToHard(NetLibrary.ChallengeQuestions(), challengeQuestionCount));
 
         index = 0;
         score = 0;
@@ -85,9 +115,17 @@ public class QuizManager : MonoBehaviour
         altIndex = 0;
         ui.SetResult("", Color.white);
         ui.SetDetail("");
+        ui.HideFeedback();
         UpdateStatus();
 
-        if (q.type == QuestionType.Shape)
+        if (NetLibrary.IsChallenge(q))
+        {
+            ui.SetQuestion("챌린저! 무엇이 될까?");
+            ui.SetDetail("처음 보는 모양이에요");
+            currentOptions = NetLibrary.MakeOptions(q.answer, NetLibrary.ChallengeNames);
+            ui.ShowOptions(currentOptions);
+        }
+        else if (q.type == QuestionType.Shape)
         {
             ui.SetQuestion("접으면 무엇이 될까?");
             currentOptions = NetLibrary.MakeOptions(q.answer, NetLibrary.ShapeNames);
@@ -156,9 +194,16 @@ public class QuizManager : MonoBehaviour
             ui.SetResult(timeout ? "시간 끝!" : "아쉬워요!", wrongColor);
         }
         UpdateStatus();
+        ui.ShowFeedback(correct);
 
         netFolder.Fold();
         yield return new WaitUntil(() => !netFolder.IsFolding);
+        if (correct)
+        {
+            // 면이 하나로 합쳐지며 커지고 별이 튀어나옴
+            netFolder.Celebrate();
+            yield return new WaitUntil(() => !netFolder.IsFolding);
+        }
         AfterFold();
 
         if (!correct)
@@ -263,6 +308,7 @@ public class QuizManager : MonoBehaviour
             index = questions.Count;
             string title = titles[Mathf.Min(Level() - 1, titles.Length - 1)];
             ui.SetQuestion($"공간감각 Lv.{Level()}\n{title}");
+            ui.ShowFeedback(true);
             ui.SetResult($"{score}점", correctColor);
             ui.SetDetail($"{questions.Count}문제 중 {correctCount}개 정답");
             ui.SetStatus("", "", "");
@@ -271,6 +317,7 @@ public class QuizManager : MonoBehaviour
         }
         else
         {
+            ui.HideFeedback();
             StartQuiz();
         }
     }
