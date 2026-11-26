@@ -14,16 +14,20 @@ public class QuizUI : MonoBehaviour
     public System.Action onReplace;
     public System.Action onAlternative;
     public System.Action onStart;
+    public System.Action onHandFold;
+    public System.Action onCubeStart, onCubeUnfold, onCubeShuffle, onCubeNext;   // 3x3 큐브 놀이
 
     Font font;
     Sprite rounded;
     Text questionText, levelText, starText, scoreText, resultText, detailText, guideText, nextLabel, timerText;
-    GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton, introPanel, scanPanel;
+    GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton, introPanel, scanPanel, toolRow;
+    RectTransform replayRect, handRect;
+    GameObject cubePanel, cubeNextButton;
+    Text cubeUnfoldLabel;
     Image timerFill, scanFill, feedbackIcon, guideIcon;
     RectTransform introBuddy;
     readonly System.Collections.Generic.List<RectTransform> floaters = new System.Collections.Generic.List<RectTransform>();
     float feedbackTime = -1f;
-    RectTransform nextRect;
     readonly Text[] optionLabels = new Text[4];
     readonly Button[] optionButtons = new Button[4];
 
@@ -162,13 +166,18 @@ public class QuizUI : MonoBehaviour
         oxPanel.SetActive(true);
     }
 
-    // showAlternative: 같은 입체의 다른 전개도 보기 버튼
-    public void ShowAfterAnswer(string nextText, bool showAlternative)
+    // 윗줄: 다시 접기 · 톡톡 접기 · (다르게 펼치기), 아랫줄: 다음
+    // showAlternative: 같은 입체의 다른 전개도 보기 버튼, showTools: 윗줄 버튼들 (결과 화면에서는 숨김)
+    public void ShowAfterAnswer(string nextText, bool showAlternative, bool showTools = true)
     {
         HidePanels();
         nextLabel.text = nextText;
+        toolRow.SetActive(showTools);
         altButton.SetActive(showAlternative);
-        nextRect.anchorMin = new Vector2(showAlternative ? 0.66f : 0.4f, 0f);
+        float third = showAlternative ? 0.32f : 0.49f;
+        replayRect.anchorMax = new Vector2(third, 1f);
+        handRect.anchorMin = new Vector2(showAlternative ? 0.34f : 0.51f, 0f);
+        handRect.anchorMax = new Vector2(showAlternative ? 0.66f : 1f, 1f);
         afterPanel.SetActive(true);
     }
 
@@ -180,6 +189,16 @@ public class QuizUI : MonoBehaviour
     }
 
     public void ShowReplaceButton(bool show) { replaceButton.SetActive(show); }
+
+    // 큐브 놀이 버튼: 펼쳐 보기(또는 다시 접기) · 다시 섞기, 맞추면 다음 단계
+    public void ShowCubePanel(bool canNext, bool unfolded)
+    {
+        cubeUnfoldLabel.text = unfolded ? "다시 접기" : "펼쳐 보기";
+        cubeNextButton.SetActive(canNext);
+        cubePanel.SetActive(true);
+    }
+
+    public void HideCubePanel() { cubePanel.SetActive(false); }
 
     void BuildUI()
     {
@@ -268,13 +287,21 @@ public class QuizUI : MonoBehaviour
         MakeButton("O", oxPanel.transform, "O", 140, oColor, new Vector2(0f, 0f), new Vector2(0.49f, 1f), () => onOX?.Invoke(true));
         MakeButton("X", oxPanel.transform, "X", 140, xColor, new Vector2(0.51f, 0f), new Vector2(1f, 1f), () => onOX?.Invoke(false));
 
-        // 답한 뒤: 다시 접기 / 다른 전개도 / 다음
-        afterPanel = MakeArea("After", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.12f));
-        MakeButton("Replay", afterPanel.transform, "다시 접기", 44, softColor, new Vector2(0f, 0f), new Vector2(0.32f, 1f), () => onReplay?.Invoke());
-        altButton = MakeButton("Alternative", afterPanel.transform, "다르게 펼치기", 44, candy[2], new Vector2(0.34f, 0f), new Vector2(0.64f, 1f), () => onAlternative?.Invoke()).gameObject;
-        Button next = MakeButton("Next", afterPanel.transform, "다음", 54, nextColor, new Vector2(0.4f, 0f), new Vector2(1f, 1f), () => onNext?.Invoke());
+        // 답한 뒤: 윗줄 다시 접기 / 톡톡 접기 / 다르게 펼치기, 아랫줄 다음
+        afterPanel = MakeArea("After", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
+        toolRow = MakeArea("Tools", afterPanel.transform, new Vector2(0f, 0.53f), new Vector2(1f, 1f));
+        replayRect = MakeButton("Replay", toolRow.transform, "다시 접기", 42, softColor, new Vector2(0f, 0f), new Vector2(0.32f, 1f), () => onReplay?.Invoke()).GetComponent<RectTransform>();
+        handRect = MakeButton("HandFold", toolRow.transform, "톡톡 접기", 42, candy[1], new Vector2(0.34f, 0f), new Vector2(0.66f, 1f), () => onHandFold?.Invoke()).GetComponent<RectTransform>();
+        altButton = MakeButton("Alternative", toolRow.transform, "다르게 펼치기", 40, candy[2], new Vector2(0.68f, 0f), new Vector2(1f, 1f), () => onAlternative?.Invoke()).gameObject;
+        Button next = MakeButton("Next", afterPanel.transform, "다음", 54, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onNext?.Invoke());
         nextLabel = next.GetComponentInChildren<Text>();
-        nextRect = next.GetComponent<RectTransform>();
+
+        // 3x3 큐브 놀이 버튼
+        cubePanel = MakeArea("Cube", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
+        cubeUnfoldLabel = MakeButton("Unfold", cubePanel.transform, "펼쳐 보기", 46, candy[2], new Vector2(0f, 0.53f), new Vector2(0.49f, 1f), () => onCubeUnfold?.Invoke()).GetComponentInChildren<Text>();
+        MakeButton("Shuffle", cubePanel.transform, "다시 섞기", 46, softColor, new Vector2(0.51f, 0.53f), new Vector2(1f, 1f), () => onCubeShuffle?.Invoke());
+        cubeNextButton = MakeButton("NextLevel", cubePanel.transform, "다음 단계", 54, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onCubeNext?.Invoke()).gameObject;
+        cubePanel.SetActive(false);
 
         BuildIntro(root);
 
@@ -324,13 +351,18 @@ public class QuizUI : MonoBehaviour
         Text sub = MakeText("Subtitle", panel, 50, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.36f), new Vector2(0.95f, 0.44f));
         sub.text = "접고 펼치는 말랑말랑 두뇌교실";
 
-        MakeButton("Start", panel, "시작하기!", 78, nextColor, new Vector2(0.18f, 0.14f), new Vector2(0.82f, 0.25f), () =>
+        MakeButton("Start", panel, "시작하기!", 78, nextColor, new Vector2(0.18f, 0.19f), new Vector2(0.82f, 0.29f), () =>
         {
             introPanel.SetActive(false);
             onStart?.Invoke();
         });
+        MakeButton("CubeStart", panel, "3×3 큐브 놀이", 60, candy[1], new Vector2(0.18f, 0.08f), new Vector2(0.82f, 0.165f), () =>
+        {
+            introPanel.SetActive(false);
+            onCubeStart?.Invoke();
+        });
 
-        Text hint = MakeText("Hint", panel, 38, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.06f), new Vector2(0.95f, 0.12f));
+        Text hint = MakeText("Hint", panel, 36, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.015f), new Vector2(0.95f, 0.065f));
         hint.text = "책상 앞에 앉아서 시작해요";
         hint.color = new Color(0.36f, 0.39f, 0.47f);
     }

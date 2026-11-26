@@ -27,6 +27,7 @@ public class QuizManager : MonoBehaviour
     bool answered;
     bool started;
     bool waitingStart;
+    bool handFolding;     // 톡톡 직접 접기 중
     string[] currentOptions;
     bool currentOXAnswer;
     int targetFace;
@@ -43,6 +44,61 @@ public class QuizManager : MonoBehaviour
         ui.onNext = OnNext;
         ui.onReplay = OnReplay;
         ui.onAlternative = OnAlternative;
+        ui.onHandFold = OnHandFold;
+    }
+
+    // 톡톡 직접 접기: 펼친 뒤 아이가 면을 하나씩 눌러 접는다
+    void OnHandFold()
+    {
+        StartCoroutine(BeginHandFold());
+    }
+
+    IEnumerator BeginHandFold()
+    {
+        ui.HidePanels();
+        ui.HideFeedback();
+        ui.SetDetail("");
+        netFolder.Unfold();
+        yield return new WaitUntil(() => !netFolder.IsFolding);
+        handFolding = true;
+        ui.SetGuide("면을 톡! 눌러서 직접 접어 봐요", Icons.Kind.Star);
+        ShowAfterPanel();
+    }
+
+    void UpdateHandFold()
+    {
+        if (NetPlacer.TouchBegan(out Vector2 pos) && !QuizUI.IsOverUI(pos))
+        {
+            int face = netFolder.FaceAt(pos, Camera.main);
+            if (face > 0) netFolder.ToggleFace(face);
+        }
+
+        if (netFolder.AllFolded())
+        {
+            handFolding = false;
+            StartCoroutine(FinishHandFold());
+        }
+    }
+
+    IEnumerator FinishHandFold()
+    {
+        if (netFolder.MarkOverlaps() > 0)
+        {
+            ui.SetGuide("어? 겹치는 면이 있어요!", Icons.Kind.Oops);
+            ui.ShowFeedback(false);
+            yield break;
+        }
+        ui.SetGuide("혼자서 다 접었어요!", Icons.Kind.Happy);
+        ui.ShowFeedback(true);
+        netFolder.Celebrate();
+        yield return new WaitUntil(() => !netFolder.IsFolding);
+        AfterFold();
+    }
+
+    void StopHandFold()
+    {
+        handFolding = false;
+        ui.SetGuide("");
     }
 
     public bool WaitingStart => waitingStart;
@@ -97,6 +153,11 @@ public class QuizManager : MonoBehaviour
 
     void Update()
     {
+        if (handFolding)
+        {
+            UpdateHandFold();
+            return;
+        }
         if (!started || answered || questions == null || index >= questions.Count) return;
 
         timeLeft -= Time.deltaTime;
@@ -260,6 +321,7 @@ public class QuizManager : MonoBehaviour
 
     void OnReplay()
     {
+        StopHandFold();
         StartCoroutine(Replay());
     }
 
@@ -278,6 +340,7 @@ public class QuizManager : MonoBehaviour
     // 같은 입체를 다른 전개도로 펼쳐 보이기 (정육면체 11가지 등)
     void OnAlternative()
     {
+        StopHandFold();
         StartCoroutine(ShowAlternative());
     }
 
@@ -298,6 +361,7 @@ public class QuizManager : MonoBehaviour
 
     void OnNext()
     {
+        StopHandFold();
         if (index + 1 < questions.Count)
         {
             index++;
@@ -313,7 +377,7 @@ public class QuizManager : MonoBehaviour
             ui.SetDetail($"{questions.Count}문제 중 {correctCount}개 정답");
             ui.SetStatus("", "", "");
             ui.HideTimer();
-            ui.ShowAfterAnswer("처음부터", false);
+            ui.ShowAfterAnswer("처음부터", false, false);
         }
         else
         {

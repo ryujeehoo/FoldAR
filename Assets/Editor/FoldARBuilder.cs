@@ -90,6 +90,9 @@ public static class FoldARBuilder
         folder.faceMaterial = faceMat;
         folder.faceSize = 0.1f;   // 정육면체 한 변 10cm (책상 위에서 잘 보이게)
         board.AddComponent<ShapeTouchController>();
+        CubePuzzle cube = board.AddComponent<CubePuzzle>();
+        cube.baseMaterial = faceMat;
+        board.AddComponent<CubeTouchController>().puzzle = cube;
 
         // 퀴즈 시스템
         GameObject system = new GameObject("QuizSystem");
@@ -102,6 +105,11 @@ public static class FoldARBuilder
         placer.board = board;
         placer.quizManager = quiz;
         placer.ui = ui;
+        CubeGame cubeGame = system.AddComponent<CubeGame>();
+        cubeGame.puzzle = cube;
+        cubeGame.netFolder = folder;
+        cubeGame.ui = ui;
+        placer.cubeGame = cubeGame;
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

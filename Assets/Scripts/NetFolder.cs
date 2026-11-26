@@ -26,6 +26,7 @@ public class NetFolder : MonoBehaviour
     readonly List<Mesh> faceMeshes = new List<Mesh>();
     float[] angles;
     Coroutine foldRoutine;
+    readonly Dictionary<int, Coroutine> faceRoutines = new Dictionary<int, Coroutine>();   // 톡톡 접기 중인 면
     float unit;                            // 이번 전개도에 실제로 쓰는 한 칸 크기
 
     // 전개도판 위치 효과: 오목한 입체가 책상 아래로 들어가지 않게 들어 올리기, 시작 큐브 통통 튀기, 정답 커지기
@@ -191,6 +192,154 @@ public class NetFolder : MonoBehaviour
         return Vector2.Distance(center, screenPos) < radius;
     }
 
+    // 3x3 큐브 펼쳐 보기: 정육면체 전개도의 각 면에 큐브 색 그대로 3x3 스티커를 붙임
+    // colorAt: 큐브 겉면의 점(조각 단위, 예: 윗면 가운데 = (0, 1.5, 0))의 색
+    public void AddCubeStickers(System.Func<Vector3, Color> colorAt)
+    {
+        SetAllAngles(1f);
+        Vector3[] centers = FaceCenters();
+        Vector3 cubeCenter = Vector3.zero;
+        foreach (Vector3 c in centers) cubeCenter += c;
+        cubeCenter /= centers.Length;
+        float cell = unit / 3f;
+
+        for (int i = 0; i < faceObjects.Count; i++)
+        {
+            // 접힌 상태에서 이 면이 큐브의 어느 쪽인지 (바깥 방향)
+            Vector3 n = Snap(centers[i] - cubeCenter);
+            Vector3 u = Mathf.Abs(n.x) > 0.5f ? Vector3.up : Vector3.right;
+            Vector3 v = Vector3.Cross(n, u);
+            for (int a = -1; a <= 1; a++)
+            {
+                for (int b = -1; b <= 1; b++)
+                {
+                    Vector3 surface = n * 1.5f + u * a + v * b;
+                    Vector3 local = faceObjects[i].InverseTransformPoint(netRoot.TransformPoint(cubeCenter + surface * cell));
+                    AddSticker(faceObjects[i], new Vector2(local.x, local.z), cell * 0.84f, colorAt(surface));
+                }
+            }
+        }
+        SetAllAngles(0f);
+    }
+
+    public void ClearNet()
+    {
+        Clear();
+    }
+
+    void AddSticker(Transform face, Vector2 center, float size, Color color)
+    {
+        GameObject sticker = new GameObject("Sticker");
+        sticker.transform.SetParent(face, false);
+        float h = size * 0.5f;
+        Vector3[] vertices = new Vector3[8];
+        Vector2[] corners = { new Vector2(-h, -h), new Vector2(h, -h), new Vector2(h, h), new Vector2(-h, h) };
+        for (int k = 0; k < 4; k++)
+        {
+            // 면 앞뒤 양쪽에 살짝 띄워서 붙임 (접혔을 때 바깥, 펼쳤을 때 위에서 보이게)
+            vertices[k] = new Vector3(center.x + corners[k].x, 0.0015f, center.y + corners[k].y);
+            vertices[k + 4] = new Vector3(center.x + corners[k].x, -0.0015f, center.y + corners[k].y);
+        }
+        Mesh mesh = new Mesh();
+        mesh.vertices = vertices;
+        mesh.triangles = new[] { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7 };
+        mesh.RecalculateNormals();
+        sticker.AddComponent<MeshFilter>().mesh = mesh;
+        Material mat = faceMaterial != null ? new Material(faceMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        mat.color = color;
+        sticker.AddComponent<MeshRenderer>().material = mat;
+    }
+
+    static Vector3 Snap(Vector3 v)
+    {
+        Vector3 a = new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+        if (a.x >= a.y && a.x >= a.z) return new Vector3(Mathf.Sign(v.x), 0f, 0f);
+        if (a.y >= a.z) return new Vector3(0f, Mathf.Sign(v.y), 0f);
+        return new Vector3(0f, 0f, Mathf.Sign(v.z));
+    }
+
+    // 톡톡 직접 접기: 화면에서 누른 면 번호 (바닥 면이나 빈 곳이면 -1)
+    // 각 면의 로컬 평면(y = 0)과 터치 광선이 만나는 점이 면 다각형 안에 있는지 확인
+    public int FaceAt(Vector2 screenPos, Camera cam)
+    {
+        if (netRoot == null || cam == null) return -1;
+        Ray ray = cam.ScreenPointToRay(screenPos);
+        int best = -1;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < faceObjects.Count; i++)
+        {
+            Transform face = faceObjects[i];
+            Vector3 o = face.InverseTransformPoint(ray.origin);
+            Vector3 d = face.InverseTransformPoint(ray.origin + ray.direction) - o;
+            if (Mathf.Abs(d.y) < 1e-6f) continue;
+            float s = -o.y / d.y;
+            if (s <= 0f) continue;
+            Vector3 hit = o + d * s;
+            if (!InsidePolygon(new Vector2(hit.x, hit.z) / unit, currentNet.faces[i].verts)) continue;
+            float distance = Vector3.Distance(face.TransformPoint(hit), ray.origin);
+            if (distance < bestDistance)
+            {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+        return best > 0 ? best : -1;
+    }
+
+    // 면 하나만 접거나 다시 펴기 (톡 누를 때마다 번갈아)
+    public void ToggleFace(int i)
+    {
+        if (currentNet == null || i <= 0 || i >= angles.Length || IsFolding) return;
+        if (faceRoutines.TryGetValue(i, out Coroutine running)) StopCoroutine(running);
+        float to = Mathf.Abs(angles[i]) < Mathf.Abs(currentNet.faces[i].foldAngle) * 0.5f ? currentNet.faces[i].foldAngle : 0f;
+        faceRoutines[i] = StartCoroutine(FoldOneFace(i, to));
+    }
+
+    IEnumerator FoldOneFace(int i, float to)
+    {
+        float from = angles[i];
+        for (float time = 0f; time < foldTimePerFace; time += Time.deltaTime)
+        {
+            SetAngle(i, Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, time / foldTimePerFace)));
+            yield return null;
+        }
+        SetAngle(i, to);
+        faceRoutines.Remove(i);
+    }
+
+    // 모든 면이 끝까지 접혔는지 (움직이는 중인 면이 없을 때만)
+    public bool AllFolded()
+    {
+        if (currentNet == null || faceRoutines.Count > 0) return false;
+        for (int i = 1; i < angles.Length; i++)
+        {
+            if (!Mathf.Approximately(angles[i], currentNet.faces[i].foldAngle)) return false;
+        }
+        return true;
+    }
+
+    // 겹친 면을 빨갛게 칠하고 개수 반환
+    public int MarkOverlaps()
+    {
+        List<int> overlaps = FindOverlaps();
+        foreach (int i in overlaps) faceRenderers[i].material.color = overlapColor;
+        return overlaps.Count;
+    }
+
+    static bool InsidePolygon(Vector2 p, Vector2[] poly)
+    {
+        bool inside = false;
+        for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+        {
+            if ((poly[i].y > p.y) != (poly[j].y > p.y) &&
+                p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+            {
+                inside = !inside;
+            }
+        }
+        return inside;
+    }
+
     // 실제로 끝까지 접어 보고 면이 겹치지 않으면 true (O/X 정답 계산용)
     public bool WillFoldCorrectly()
     {
@@ -241,6 +390,8 @@ public class NetFolder : MonoBehaviour
     {
         if (currentNet == null) return;
         if (foldRoutine != null) StopCoroutine(foldRoutine);
+        foreach (Coroutine c in faceRoutines.Values) StopCoroutine(c);
+        faceRoutines.Clear();
         // 면이 많은 전개도(뾰족 큐브 24면)도 너무 오래 걸리지 않게
         float timePerFace = Mathf.Min(foldTimePerFace, maxFoldTime / Mathf.Max(1, currentNet.faces.Count - 1));
         foldRoutine = StartCoroutine(FoldSequence(folding, timePerFace / speed));
@@ -392,6 +543,8 @@ public class NetFolder : MonoBehaviour
     {
         if (foldRoutine != null) StopCoroutine(foldRoutine);
         foldRoutine = null;
+        foreach (Coroutine c in faceRoutines.Values) StopCoroutine(c);
+        faceRoutines.Clear();
         IsFolding = false;
         Idle = false;
         bounce = 0f;

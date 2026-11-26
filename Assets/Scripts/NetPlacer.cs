@@ -10,12 +10,15 @@ public class NetPlacer : MonoBehaviour
     public GameObject indicator;
     public GameObject board;          // NetFolder가 붙은 전개도판
     public QuizManager quizManager;
+    public CubeGame cubeGame;         // 3x3 큐브 놀이
     public QuizUI ui;
     public float scanHintTime = 8f;   // 찾는 중 막대가 거의 다 차는 데 걸리는 시간
 
     ARRaycastManager arManager;
     ARPlaneManager planeManager;
     ShapeTouchController boardTouch;
+    CubeTouchController cubeTouch;
+    bool cubeMode;
     NetFolder netFolder;
     readonly List<ARRaycastHit> hitInfos = new List<ARRaycastHit>();
     bool isPlacing;
@@ -26,11 +29,18 @@ public class NetPlacer : MonoBehaviour
         arManager = FindAnyObjectByType<ARRaycastManager>();
         planeManager = FindAnyObjectByType<ARPlaneManager>();
         boardTouch = board.GetComponent<ShapeTouchController>();
+        cubeTouch = board.GetComponent<CubeTouchController>();
+        if (cubeTouch != null) cubeTouch.enabled = false;
         netFolder = board.GetComponent<NetFolder>();
         indicator.SetActive(false);
         board.SetActive(false);
         ui.onReplace = StartPlacing;
         ui.onStart = StartScanning;   // 인트로의 "시작하기" 버튼
+        ui.onCubeStart = () =>        // 인트로의 "3x3 큐브 놀이" 버튼
+        {
+            cubeMode = true;
+            StartScanning();
+        };
     }
 
     void Update()
@@ -65,6 +75,7 @@ public class NetPlacer : MonoBehaviour
     {
         isPlacing = true;
         if (boardTouch != null) boardTouch.enabled = false;
+        if (cubeTouch != null) cubeTouch.enabled = false;
         ui.ShowReplaceButton(false);
         ui.SetGuide("놓을 곳을 터치하세요", Icons.Kind.Star);
     }
@@ -81,11 +92,20 @@ public class NetPlacer : MonoBehaviour
 
         isPlacing = false;
         indicator.SetActive(false);
-        if (boardTouch != null) boardTouch.enabled = true;
         ui.SetGuide("");
         ui.ShowScanGuide(false);
         ui.ShowReplaceButton(true);
-        quizManager.OnPlaced();
+        if (cubeMode)
+        {
+            // 큐브 놀이: 줄 돌리기 조작을 켜고, 전개도판 회전 조작은 끔
+            if (cubeTouch != null) cubeTouch.enabled = true;
+            cubeGame.OnPlaced();
+        }
+        else
+        {
+            if (boardTouch != null) boardTouch.enabled = true;
+            quizManager.OnPlaced();
+        }
     }
 
     void DetectGround()
