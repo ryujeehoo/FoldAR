@@ -8,6 +8,7 @@ using UnityEngine;
 public class NetFolder : MonoBehaviour
 {
     public Material faceMaterial;
+    public Material shadowMaterial;        // 책상 위 부드러운 그림자
     public float faceSize = 0.1f;          // 전개도 한 칸의 실제 크기 (미터)
     public float maxNetSize = 0.45f;       // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
     public float foldTimePerFace = 0.45f;  // 면 하나가 접히는 시간
@@ -38,6 +39,8 @@ public class NetFolder : MonoBehaviour
     Vector3 scalePivot;
     float currentGap;
 
+    SoftShadow shadow;
+
     public bool IsFolding { get; private set; }
     public bool Idle { get; set; }         // 시작 큐브가 통통 튀는 중
 
@@ -64,6 +67,8 @@ public class NetFolder : MonoBehaviour
 
         netRoot = new GameObject("Net").transform;
         netRoot.SetParent(transform, false);
+        if (shadow == null) shadow = SoftShadow.Create(transform, netRoot, shadowMaterial);
+        shadow.SetTarget(netRoot);
         rootBase = -ToLocal((min + max) * 0.5f) + Vector3.up * 0.003f;
         currentGap = gap;
 
@@ -425,6 +430,7 @@ public class NetFolder : MonoBehaviour
             float from = angles[i];
             float to = folding ? currentNet.faces[i].foldAngle : 0f;
             if (Mathf.Approximately(from, to)) continue;
+            Sfx.Play("fold", 0.35f);
 
             float time = 0f;
             while (time < timePerFace)

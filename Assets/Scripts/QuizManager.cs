@@ -247,7 +247,7 @@ public class QuizManager : MonoBehaviour
             correctCount++;
             combo++;
             ui.SetResult($"정답! +{gained}", correctColor);
-            ui.SetDetail($"별 {q.Stars()} × 시간 {timeBonus:0.0} × 연속 {comboBonus:0.0}");
+            ui.SetDetail($"별 {q.Stars()} x 시간 {timeBonus:0.0} x 연속 {comboBonus:0.0}");
         }
         else
         {
@@ -256,6 +256,7 @@ public class QuizManager : MonoBehaviour
         }
         UpdateStatus();
         ui.ShowFeedback(correct);
+        Sfx.Play(correct ? "correct" : "wrong");
 
         netFolder.Fold();
         yield return new WaitUntil(() => !netFolder.IsFolding);
@@ -300,10 +301,10 @@ public class QuizManager : MonoBehaviour
     // 짧은 설명 (그림이 설명의 대부분을 대신함)
     string Explain(NetDef q)
     {
-        if (q.type == QuestionType.Shape) return $"→ {q.answer}";
+        if (q.type == QuestionType.Shape) return $"정답은 {q.answer}";
         if (q.type == QuestionType.Opposite)
         {
-            return $"{q.faceNames[targetFace]} ↔ {q.faceNames[oppositeFace]}\n책상 반대편에서 봐요!";
+            return $"{q.faceNames[targetFace]}의 맞은편은 {q.faceNames[oppositeFace]}\n책상 반대편에서 봐요!";
         }
         return currentOXAnswer ? "O! 여섯 면이 딱 맞아요" : "X! 빨간 면이 겹쳐요";
     }

@@ -22,6 +22,7 @@ public class StarBurst : MonoBehaviour
     public static void Spawn(Vector3 position, float spread, Material baseMaterial, int count = 14)
     {
         if (starMesh == null) starMesh = CreateStarMesh();
+        Sfx.Play("star", 0.7f);
         float size = Mathf.Clamp(spread * 0.35f, 0.015f, 0.04f);
 
         for (int i = 0; i < count; i++)

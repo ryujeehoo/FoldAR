@@ -17,7 +17,7 @@ public class QuizUI : MonoBehaviour
     public System.Action onHandFold;
     public System.Action onCubeStart, onCubeUnfold, onCubeShuffle, onCubeNext;   // 3x3 큐브 놀이
 
-    Font font;
+    Font font, customFont;
     Sprite rounded;
     Text questionText, levelText, starText, scoreText, resultText, detailText, guideText, nextLabel, timerText;
     GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton, introPanel, scanPanel, toolRow;
@@ -48,7 +48,9 @@ public class QuizUI : MonoBehaviour
 
     void Awake()
     {
-        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        // 발표 자료와 같은 둥근 Jua 폰트 (없으면 기본 폰트)
+        customFont = Resources.Load<Font>("Fonts/Jua-Regular");
+        font = customFont != null ? customFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         rounded = MakeRoundedSprite(64, 26);
         BuildUI();
     }
@@ -265,7 +267,7 @@ public class QuizUI : MonoBehaviour
         Transform scanTrack = MakePanel("Track", scanPanel.transform, new Vector2(0.06f, 0.08f), new Vector2(0.7f, 0.17f), softColor);
         scanFill = MakePanel("Fill", scanTrack, Vector2.zero, new Vector2(0f, 1f), candy[0]).GetComponent<Image>();
         Text scanLabel = MakeText("Label", scanPanel.transform, 40, TextAnchor.MiddleCenter, new Vector2(0.7f, 0.05f), new Vector2(0.97f, 0.2f));
-        scanLabel.text = "찾는 중…";
+        scanLabel.text = "찾는 중...";
         scanPanel.SetActive(false);
 
         // 다시 배치 버튼
@@ -356,7 +358,7 @@ public class QuizUI : MonoBehaviour
             introPanel.SetActive(false);
             onStart?.Invoke();
         });
-        MakeButton("CubeStart", panel, "3×3 큐브 놀이", 60, candy[1], new Vector2(0.18f, 0.08f), new Vector2(0.82f, 0.165f), () =>
+        MakeButton("CubeStart", panel, "3x3 큐브 놀이", 60, candy[1], new Vector2(0.18f, 0.08f), new Vector2(0.82f, 0.165f), () =>
         {
             introPanel.SetActive(false);
             onCubeStart?.Invoke();
@@ -430,7 +432,7 @@ public class QuizUI : MonoBehaviour
         Text text = rect.gameObject.AddComponent<Text>();
         text.font = font;
         text.fontSize = size;
-        text.fontStyle = FontStyle.Bold;
+        text.fontStyle = customFont != null ? FontStyle.Normal : FontStyle.Bold;   // Jua는 원래 굵어서 Bold를 빼야 깔끔
         text.alignment = align;
         text.color = ink;
         text.raycastTarget = false;
@@ -447,6 +449,7 @@ public class QuizUI : MonoBehaviour
         image.type = Image.Type.Sliced;
         image.color = color;
         Button button = rect.gameObject.AddComponent<Button>();
+        button.onClick.AddListener(() => Sfx.Play("tap", 0.6f));
         button.onClick.AddListener(onClick);
 
         Text text = MakeText("Label", rect, size, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);

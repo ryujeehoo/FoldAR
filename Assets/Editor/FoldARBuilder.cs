@@ -25,6 +25,7 @@ public static class FoldARBuilder
         Material faceMat = CreateLitMaterial("Assets/Materials/M_Face.mat", Color.white);
         Material planeMat = CreateTransparentMaterial("Assets/Materials/M_Plane.mat", new Color(1f, 1f, 1f, 0.18f));
         Material indicatorMat = CreateTransparentMaterial("Assets/Materials/M_Indicator.mat", new Color(1f, 0.62f, 0.7f, 0.75f));
+        Material shadowMat = CreateTransparentMaterial("Assets/Materials/M_Shadow.mat", new Color(1f, 1f, 1f, 0.45f));
         GameObject planePrefab = CreatePlanePrefab(planeMat);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -56,7 +57,8 @@ public static class FoldARBuilder
         cam.nearClipPlane = 0.05f;
         cam.farClipPlane = 30f;
         camObj.AddComponent<AudioListener>();
-        camObj.AddComponent<ARCameraManager>();
+        ARCameraManager cameraManager = camObj.AddComponent<ARCameraManager>();
+        light.AddComponent<ARLightMatch>().cameraManager = cameraManager;   // 방 밝기에 맞춰 조명 조절
         camObj.AddComponent<ARCameraBackground>();
         TrackedPoseDriver driver = camObj.AddComponent<TrackedPoseDriver>();
         InputAction position = new InputAction("Position", InputActionType.Value, "<HandheldARInputDevice>/devicePosition", expectedControlType: "Vector3");
@@ -88,10 +90,12 @@ public static class FoldARBuilder
         GameObject board = new GameObject("NetBoard");
         NetFolder folder = board.AddComponent<NetFolder>();
         folder.faceMaterial = faceMat;
+        folder.shadowMaterial = shadowMat;
         folder.faceSize = 0.1f;   // 정육면체 한 변 10cm (책상 위에서 잘 보이게)
         board.AddComponent<ShapeTouchController>();
         CubePuzzle cube = board.AddComponent<CubePuzzle>();
         cube.baseMaterial = faceMat;
+        cube.shadowMaterial = shadowMat;
         board.AddComponent<CubeTouchController>().puzzle = cube;
 
         // 퀴즈 시스템

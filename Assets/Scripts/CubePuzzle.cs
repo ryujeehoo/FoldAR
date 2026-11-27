@@ -7,6 +7,7 @@ using UnityEngine;
 public class CubePuzzle : MonoBehaviour
 {
     public Material baseMaterial;
+    public Material shadowMaterial;
     public float cubieSize = 0.04f;      // 조각 하나 크기 (큐브 한 변 = 3 x 0.04 = 12cm)
     public float turnTime = 0.25f;
 
@@ -31,6 +32,7 @@ public class CubePuzzle : MonoBehaviour
     }
 
     Transform cubeRoot;
+    SoftShadow shadow;
     readonly List<Transform> cubies = new List<Transform>();
     readonly List<Sticker> stickers = new List<Sticker>();
     readonly List<Material> materials = new List<Material>();
@@ -51,6 +53,8 @@ public class CubePuzzle : MonoBehaviour
         cubeRoot = new GameObject("Cube3x3").transform;
         cubeRoot.SetParent(transform, false);
         cubeRoot.localPosition = Vector3.up * cubieSize * 1.5f;   // 책상 위에 올려 둠
+        if (shadow == null) shadow = SoftShadow.Create(transform, cubeRoot, shadowMaterial);
+        shadow.SetTarget(cubeRoot);
 
         Material body = MakeMaterial(bodyColor);
         Material[] faceMats = new Material[faceColors.Length];
@@ -111,6 +115,7 @@ public class CubePuzzle : MonoBehaviour
     {
         if (IsTurning) yield break;
         IsTurning = true;
+        Sfx.Play("turn", 0.6f);
 
         Transform pivot = new GameObject("Pivot").transform;
         pivot.SetParent(cubeRoot, false);

@@ -58,7 +58,7 @@ public class CubeGame : MonoBehaviour
             puzzle.Build();
         }
         UpdateStatus();
-        ui.SetQuestion($"{level}단계 · {levelNames[level - 1]}");
+        ui.SetQuestion($"{level}단계: {levelNames[level - 1]}");
         ui.SetDetail("어떻게 섞이는지 잘 보세요!");
         yield return new WaitForSeconds(0.8f);
         yield return puzzle.Scramble(level, 0.5f);
@@ -80,6 +80,7 @@ public class CubeGame : MonoBehaviour
             ui.SetQuestion(level < maxLevel ? "다 맞췄어요!" : "큐브 박사 완성!");
             ui.SetDetail($"{moves}번 만에 성공");
             ui.ShowFeedback(true);
+            Sfx.Play("correct");
             Bounds b = new Bounds(puzzle.Root.position, Vector3.one * puzzle.cubieSize * 3f);
             StarBurst.Spawn(b.center + Vector3.up * b.extents.y, b.extents.x, puzzle.baseMaterial);
             ui.ShowCubePanel(level < maxLevel, unfolded);

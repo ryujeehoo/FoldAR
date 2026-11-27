@@ -82,6 +82,7 @@ public class NetPlacer : MonoBehaviour
 
     void Place()
     {
+        Sfx.Play("pop");
         board.SetActive(true);
         board.transform.position = indicator.transform.position;
 
