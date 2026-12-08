@@ -14,6 +14,7 @@ public class CubeGame : MonoBehaviour
 
     int level = 1;
     int moves;
+    int hints;
     bool built;
     bool solved;
     bool unfolded;
@@ -24,6 +25,12 @@ public class CubeGame : MonoBehaviour
         puzzle.onPlayerTurn = OnPlayerTurn;
         ui.onCubeUnfold = OnUnfold;
         ui.onCubeShuffle = () => { if (!busy) StartCoroutine(StartLevel()); };
+        ui.onCubeHint = () =>
+        {
+            if (busy || solved || unfolded || puzzle.IsTurning || !puzzle.HasHint) return;
+            hints++;
+            puzzle.StartCoroutine(puzzle.ShowHint());
+        };
         ui.onCubeNext = () =>
         {
             if (busy) return;
@@ -49,6 +56,7 @@ public class CubeGame : MonoBehaviour
         puzzle.Locked = true;
         solved = false;
         moves = 0;
+        hints = 0;
         ui.HideFeedback();
         ui.HideCubePanel();
         ui.SetResult("", Color.white);
@@ -57,6 +65,7 @@ public class CubeGame : MonoBehaviour
             // 이전 단계에서 못 맞췄으면 새로 만든 큐브로 시작
             puzzle.Build();
         }
+        puzzle.ClearHistory();   // 새로 섞을 것만 힌트 기록에 남김
         UpdateStatus();
         ui.SetQuestion($"{level}단계: {levelNames[level - 1]}");
         ui.SetDetail("어떻게 섞이는지 잘 보세요!");
@@ -64,7 +73,7 @@ public class CubeGame : MonoBehaviour
         yield return puzzle.Scramble(level, 0.5f);
         ui.SetDetail("면을 밀어서 원래대로 돌려 놓아요");
         ui.SetGuide("");
-        ui.ShowCubePanel(false, false);
+        ui.ShowCubePanel(false, false, true);
         puzzle.Locked = false;
         busy = false;
     }
@@ -78,7 +87,7 @@ public class CubeGame : MonoBehaviour
         {
             solved = true;
             ui.SetQuestion(level < maxLevel ? "다 맞췄어요!" : "큐브 박사 완성!");
-            ui.SetDetail($"{moves}번 만에 성공");
+            ui.SetDetail(hints > 0 ? $"{moves}번 만에 성공 (힌트 {hints}번)" : $"{moves}번 만에 성공");
             ui.ShowFeedback(true);
             Sfx.Play("correct");
             Bounds b = new Bounds(puzzle.Root.position, Vector3.one * puzzle.cubieSize * 3f);
@@ -121,7 +130,7 @@ public class CubeGame : MonoBehaviour
         puzzle.SetVisible(true);
         unfolded = false;
         ui.SetDetail(solved ? "" : "면을 밀어서 원래대로 돌려 놓아요");
-        ui.ShowCubePanel(solved && level < maxLevel, false);
+        ui.ShowCubePanel(solved && level < maxLevel, false, !solved);
         busy = false;
     }
 

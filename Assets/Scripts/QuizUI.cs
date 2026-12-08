@@ -15,7 +15,8 @@ public class QuizUI : MonoBehaviour
     public System.Action onAlternative;
     public System.Action onStart;
     public System.Action onHandFold;
-    public System.Action onCubeStart, onCubeUnfold, onCubeShuffle, onCubeNext;   // 3x3 큐브 놀이
+    public System.Action onCubeStart, onCubeUnfold, onCubeShuffle, onCubeNext, onCubeHint;   // 3x3 큐브 놀이
+    public System.Action onTangramStart, onTangramReset, onTangramNext, onTangramHint;   // 칠교 놀이
 
     Font font, customFont;
     Sprite rounded;
@@ -23,6 +24,9 @@ public class QuizUI : MonoBehaviour
     GameObject optionPanel, oxPanel, afterPanel, replaceButton, timerBar, altButton, introPanel, scanPanel, toolRow;
     RectTransform replayRect, handRect;
     GameObject cubePanel, cubeNextButton;
+    Button cubeHintButton;
+    GameObject tangramPanel, tangramNextButton, homeButton;
+    Text tangramNextLabel;
     Text cubeUnfoldLabel;
     Image timerFill, scanFill, feedbackIcon, guideIcon;
     RectTransform introBuddy;
@@ -101,6 +105,8 @@ public class QuizUI : MonoBehaviour
 
     void Update()
     {
+        homeButton.SetActive(!introPanel.activeSelf);
+
         // 인트로 아이콘들이 둥실둥실
         if (introPanel.activeSelf)
         {
@@ -192,15 +198,25 @@ public class QuizUI : MonoBehaviour
 
     public void ShowReplaceButton(bool show) { replaceButton.SetActive(show); }
 
-    // 큐브 놀이 버튼: 펼쳐 보기(또는 다시 접기) · 다시 섞기, 맞추면 다음 단계
-    public void ShowCubePanel(bool canNext, bool unfolded)
+    // 큐브 놀이 버튼: 힌트 · 펼쳐 보기(또는 다시 접기) · 다시 섞기, 맞추면 다음 단계
+    // canHint: 아직 못 맞췄고 큐브가 접혀 있을 때만 힌트를 누를 수 있음
+    public void ShowCubePanel(bool canNext, bool unfolded, bool canHint = false)
     {
         cubeUnfoldLabel.text = unfolded ? "다시 접기" : "펼쳐 보기";
+        cubeHintButton.interactable = canHint;
         cubeNextButton.SetActive(canNext);
         cubePanel.SetActive(true);
     }
 
     public void HideCubePanel() { cubePanel.SetActive(false); }
+
+    // 칠교 놀이 버튼: 처음부터 다시, 다 맞추면 다음 퍼즐 (마지막이면 처음 퍼즐로)
+    public void ShowTangramPanel(bool solved, bool last)
+    {
+        tangramNextButton.SetActive(solved);
+        tangramNextLabel.text = last ? "처음 퍼즐로" : "다음 퍼즐";
+        tangramPanel.SetActive(true);
+    }
 
     void BuildUI()
     {
@@ -215,7 +231,10 @@ public class QuizUI : MonoBehaviour
 
         // 상단 상태 줄: 레벨 / 난이도 별 / 점수
         Transform status = MakePanel("Status", root, new Vector2(0.03f, 0.935f), new Vector2(0.97f, 0.985f), cardColor);
-        levelText = MakeText("Level", status, 38, TextAnchor.MiddleLeft, new Vector2(0.04f, 0f), new Vector2(0.4f, 1f));
+        // 처음 화면으로 (놀이를 바꾸고 싶을 때). 씬을 다시 불러서 모든 상태를 깨끗하게 초기화
+        homeButton = MakeButton("Home", status, "처음", 34, softColor, new Vector2(0.01f, 0.08f), new Vector2(0.15f, 0.92f), () =>
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex)).gameObject;
+        levelText = MakeText("Level", status, 38, TextAnchor.MiddleLeft, new Vector2(0.18f, 0f), new Vector2(0.45f, 1f));
         starText = MakeText("Stars", status, 40, TextAnchor.MiddleCenter, new Vector2(0.35f, 0f), new Vector2(0.7f, 1f));
         starText.color = new Color(0.98f, 0.65f, 0.2f);
         scoreText = MakeText("Score", status, 40, TextAnchor.MiddleRight, new Vector2(0.65f, 0f), new Vector2(0.96f, 1f));
@@ -300,10 +319,20 @@ public class QuizUI : MonoBehaviour
 
         // 3x3 큐브 놀이 버튼
         cubePanel = MakeArea("Cube", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
-        cubeUnfoldLabel = MakeButton("Unfold", cubePanel.transform, "펼쳐 보기", 46, candy[2], new Vector2(0f, 0.53f), new Vector2(0.49f, 1f), () => onCubeUnfold?.Invoke()).GetComponentInChildren<Text>();
-        MakeButton("Shuffle", cubePanel.transform, "다시 섞기", 46, softColor, new Vector2(0.51f, 0.53f), new Vector2(1f, 1f), () => onCubeShuffle?.Invoke());
+        cubeHintButton = MakeButton("Hint", cubePanel.transform, "힌트", 46, candy[0], new Vector2(0f, 0.53f), new Vector2(0.32f, 1f), () => onCubeHint?.Invoke());
+        cubeUnfoldLabel = MakeButton("Unfold", cubePanel.transform, "펼쳐 보기", 44, candy[2], new Vector2(0.34f, 0.53f), new Vector2(0.66f, 1f), () => onCubeUnfold?.Invoke()).GetComponentInChildren<Text>();
+        MakeButton("Shuffle", cubePanel.transform, "다시 섞기", 44, softColor, new Vector2(0.68f, 0.53f), new Vector2(1f, 1f), () => onCubeShuffle?.Invoke());
         cubeNextButton = MakeButton("NextLevel", cubePanel.transform, "다음 단계", 54, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onCubeNext?.Invoke()).gameObject;
         cubePanel.SetActive(false);
+
+        // 칠교 놀이 버튼
+        tangramPanel = MakeArea("Tangram", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
+        MakeButton("Hint", tangramPanel.transform, "힌트", 46, candy[0], new Vector2(0f, 0.53f), new Vector2(0.49f, 1f), () => onTangramHint?.Invoke());
+        MakeButton("Reset", tangramPanel.transform, "처음부터", 46, softColor, new Vector2(0.51f, 0.53f), new Vector2(1f, 1f), () => onTangramReset?.Invoke());
+        Button tangramNext = MakeButton("NextPuzzle", tangramPanel.transform, "다음 퍼즐", 54, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onTangramNext?.Invoke());
+        tangramNextButton = tangramNext.gameObject;
+        tangramNextLabel = tangramNext.GetComponentInChildren<Text>();
+        tangramPanel.SetActive(false);
 
         BuildIntro(root);
 
@@ -358,10 +387,15 @@ public class QuizUI : MonoBehaviour
             introPanel.SetActive(false);
             onStart?.Invoke();
         });
-        MakeButton("CubeStart", panel, "3x3 큐브 놀이", 60, candy[1], new Vector2(0.18f, 0.08f), new Vector2(0.82f, 0.165f), () =>
+        MakeButton("CubeStart", panel, "3x3 큐브 놀이", 50, candy[1], new Vector2(0.1f, 0.08f), new Vector2(0.49f, 0.17f), () =>
         {
             introPanel.SetActive(false);
             onCubeStart?.Invoke();
+        });
+        MakeButton("TangramStart", panel, "칠교 놀이", 50, candy[2], new Vector2(0.51f, 0.08f), new Vector2(0.9f, 0.17f), () =>
+        {
+            introPanel.SetActive(false);
+            onTangramStart?.Invoke();
         });
 
         Text hint = MakeText("Hint", panel, 36, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.015f), new Vector2(0.95f, 0.065f));

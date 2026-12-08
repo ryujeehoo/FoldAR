@@ -42,9 +42,25 @@ public class CubePuzzle : MonoBehaviour
     public Transform Root => cubeRoot;
     public System.Action onPlayerTurn;    // 사용자가 돌렸을 때 (섞기 제외)
 
+    // 돌린 기록 (섞기 + 사용자). 힌트 = 마지막 수를 거꾸로 돌리기
+    readonly List<Vector3Int> history = new List<Vector3Int>();   // (axis, layer, sign)
+    static readonly Color hintColor = new Color(1f, 0.55f, 0.2f);
+
+    public void ClearHistory() { history.Clear(); }
+    public bool HasHint => history.Count > 0;
+
+    // 기록에 쌓되, 바로 앞 수를 되돌린 것이면 둘 다 지움
+    void Record(int axis, int layer, int sign)
+    {
+        int last = history.Count - 1;
+        if (last >= 0 && history[last] == new Vector3Int(axis, layer, -sign)) history.RemoveAt(last);
+        else history.Add(new Vector3Int(axis, layer, sign));
+    }
+
     public void Build()
     {
         if (cubeRoot != null) Destroy(cubeRoot.gameObject);
+        history.Clear();
         cubies.Clear();
         stickers.Clear();
         foreach (Material m in materials) Destroy(m);
@@ -147,8 +163,116 @@ public class CubePuzzle : MonoBehaviour
             c.localRotation = SnapRotation(c.localRotation);
         }
         Destroy(pivot.gameObject);
+        Record(axis, layer, sign);
         IsTurning = false;
         if (byPlayer) onPlayerTurn?.Invoke();
+    }
+
+    // 힌트: 돌릴 줄 둘레에 휘어진 화살표를 띄우고, 그 줄을 돌릴 방향으로 살짝 흔들어 보여 줌
+    public IEnumerator ShowHint(float time = 1.8f)
+    {
+        if (IsTurning || history.Count == 0) yield break;
+        IsTurning = true;   // 힌트 보는 동안은 못 돌리게
+        Vector3Int move = history[history.Count - 1];
+        int axis = move.x, layer = move.y, sign = -move.z;
+        Sfx.Play("tap");
+
+        Vector3 axisVector = Vector3.zero;
+        axisVector[axis] = 1f;
+        GameObject arrow = new GameObject("HintArrow");
+        arrow.transform.SetParent(cubeRoot, false);
+        Mesh arrowMesh = MakeArrowMesh(axisVector, layer * cubieSize, sign);
+        arrow.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
+        Material arrowMat = MakeMaterial(hintColor);
+        arrow.AddComponent<MeshRenderer>().sharedMaterial = arrowMat;
+
+        Transform pivot = new GameObject("HintPivot").transform;
+        pivot.SetParent(cubeRoot, false);
+        List<Transform> group = new List<Transform>();
+        foreach (Transform c in cubies)
+        {
+            if (CellOf(c)[axis] == layer)
+            {
+                c.SetParent(pivot, true);
+                group.Add(c);
+            }
+        }
+
+        for (float t = 0f; t < time; t += Time.deltaTime)
+        {
+            // 돌릴 방향으로만 톡톡 (0 -> 18도 -> 0) 흔들기
+            float wave = Mathf.Abs(Mathf.Sin(t / time * Mathf.PI * 5f));
+            pivot.localRotation = Quaternion.AngleAxis(18f * sign * wave, axisVector);
+            // 화살표는 줄 가운데를 기준으로 살짝 커졌다 작아졌다
+            float pulse = 1f + 0.06f * Mathf.Sin(t * 12f);
+            Vector3 c = axisVector * layer * cubieSize;
+            arrow.transform.localScale = Vector3.one * pulse;
+            arrow.transform.localPosition = c - c * pulse;
+            yield return null;
+        }
+
+        foreach (Transform c in group)
+        {
+            c.SetParent(cubeRoot, true);
+            c.localPosition = (Vector3)CellOf(c) * cubieSize;
+            c.localRotation = SnapRotation(c.localRotation);
+        }
+        Destroy(pivot.gameObject);
+        Destroy(arrowMesh);
+        Destroy(arrow);
+        materials.Remove(arrowMat);
+        Destroy(arrowMat);
+        IsTurning = false;
+    }
+
+    // 줄 둘레를 도는 화살표: 납작한 고리 + 바깥 띠 (어느 쪽에서 봐도 보이게), 끝에 화살촉
+    // 도는 방향은 Turn과 같은 Quaternion.AngleAxis로 계산해서 실제 회전 방향과 항상 같음
+    Mesh MakeArrowMesh(Vector3 axisVector, float offset, int sign)
+    {
+        Vector3 start = Mathf.Abs(axisVector.y) > 0.5f ? Vector3.back : Vector3.up;
+        float inner = cubieSize * 2.2f, outer = cubieSize * 2.55f, half = cubieSize * 0.3f;
+        const int steps = 36;
+        const float arc = 250f;
+        List<Vector3> v = new List<Vector3>();
+        List<int> tri = new List<int>();
+        Vector3 center = axisVector * offset;
+        for (int i = 0; i < steps; i++)
+        {
+            Vector3 r0 = Quaternion.AngleAxis(arc * i / steps * sign, axisVector) * start;
+            Vector3 r1 = Quaternion.AngleAxis(arc * (i + 1) / steps * sign, axisVector) * start;
+            AddQuad(v, tri, center + r0 * inner, center + r0 * outer, center + r1 * outer, center + r1 * inner);
+            AddQuad(v, tri, center + r0 * outer - axisVector * half, center + r0 * outer + axisVector * half,
+                center + r1 * outer + axisVector * half, center + r1 * outer - axisVector * half);
+        }
+
+        // 화살촉: 고리 끝에서 도는 방향으로 뾰족하게 (고리 면 + 띠 면 두 장)
+        Vector3 radial = Quaternion.AngleAxis(arc * sign, axisVector) * start;
+        Vector3 forward = (Quaternion.AngleAxis(arc * sign + sign, axisVector) * start - radial).normalized;
+        float mid = (inner + outer) * 0.5f;
+        Vector3 tip = center + radial * mid + forward * cubieSize * 0.8f;
+        AddTriangle(v, tri, center + radial * (mid - cubieSize * 0.5f), center + radial * (mid + cubieSize * 0.5f), tip);
+        AddTriangle(v, tri, center + radial * outer - axisVector * half * 1.8f, center + radial * outer + axisVector * half * 1.8f,
+            center + radial * outer + forward * cubieSize * 0.8f);
+
+        Mesh mesh = new Mesh();
+        mesh.SetVertices(v);
+        mesh.SetTriangles(tri, 0);
+        mesh.RecalculateNormals();
+        return mesh;
+    }
+
+    static void AddQuad(List<Vector3> v, List<int> tri, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        int i = v.Count;
+        v.Add(a); v.Add(b); v.Add(c); v.Add(d);
+        tri.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+    }
+
+    static void AddTriangle(List<Vector3> v, List<int> tri, Vector3 a, Vector3 b, Vector3 c)
+    {
+        int i = v.Count;
+        v.Add(a); v.Add(b); v.Add(c);
+        tri.AddRange(new[] { i, i + 1, i + 2 });
     }
 
     // 섞기: 바로 앞 움직임을 되돌리는 움직임은 피해서 count번 돌림 (아이가 볼 수 있게 천천히)

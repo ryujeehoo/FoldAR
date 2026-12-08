@@ -11,6 +11,7 @@ public class NetPlacer : MonoBehaviour
     public GameObject board;          // NetFolder가 붙은 전개도판
     public QuizManager quizManager;
     public CubeGame cubeGame;         // 3x3 큐브 놀이
+    public TangramGame tangramGame;   // 칠교 놀이
     public QuizUI ui;
     public float scanHintTime = 8f;   // 찾는 중 막대가 거의 다 차는 데 걸리는 시간
 
@@ -18,7 +19,9 @@ public class NetPlacer : MonoBehaviour
     ARPlaneManager planeManager;
     ShapeTouchController boardTouch;
     CubeTouchController cubeTouch;
+    TangramTouchController tangramTouch;
     bool cubeMode;
+    bool tangramMode;
     NetFolder netFolder;
     readonly List<ARRaycastHit> hitInfos = new List<ARRaycastHit>();
     bool isPlacing;
@@ -31,6 +34,8 @@ public class NetPlacer : MonoBehaviour
         boardTouch = board.GetComponent<ShapeTouchController>();
         cubeTouch = board.GetComponent<CubeTouchController>();
         if (cubeTouch != null) cubeTouch.enabled = false;
+        tangramTouch = board.GetComponent<TangramTouchController>();
+        if (tangramTouch != null) tangramTouch.enabled = false;
         netFolder = board.GetComponent<NetFolder>();
         indicator.SetActive(false);
         board.SetActive(false);
@@ -39,6 +44,11 @@ public class NetPlacer : MonoBehaviour
         ui.onCubeStart = () =>        // 인트로의 "3x3 큐브 놀이" 버튼
         {
             cubeMode = true;
+            StartScanning();
+        };
+        ui.onTangramStart = () =>     // 인트로의 "칠교 놀이" 버튼
+        {
+            tangramMode = true;
             StartScanning();
         };
     }
@@ -76,6 +86,7 @@ public class NetPlacer : MonoBehaviour
         isPlacing = true;
         if (boardTouch != null) boardTouch.enabled = false;
         if (cubeTouch != null) cubeTouch.enabled = false;
+        if (tangramTouch != null) tangramTouch.enabled = false;
         ui.ShowReplaceButton(false);
         ui.SetGuide("놓을 곳을 터치하세요", Icons.Kind.Star);
     }
@@ -99,8 +110,16 @@ public class NetPlacer : MonoBehaviour
         if (cubeMode)
         {
             // 큐브 놀이: 줄 돌리기 조작을 켜고, 전개도판 회전 조작은 끔
+            if (boardTouch != null) boardTouch.enabled = false;
             if (cubeTouch != null) cubeTouch.enabled = true;
             cubeGame.OnPlaced();
+        }
+        else if (tangramMode)
+        {
+            // 칠교 놀이: 조각 끌기 조작만 켬 (한 손가락 끌기가 판 회전과 겹치지 않게)
+            if (boardTouch != null) boardTouch.enabled = false;
+            if (tangramTouch != null) tangramTouch.enabled = true;
+            tangramGame.OnPlaced();
         }
         else
         {
@@ -121,7 +140,7 @@ public class NetPlacer : MonoBehaviour
             indicator.transform.rotation = hitInfos[0].pose.rotation;
             ui.ShowScanGuide(false);
             if (board.activeSelf) ui.SetGuide("놓을 곳을 터치하세요", Icons.Kind.Star);
-            else ui.SetGuide("책상을 찾았어요! 터치해서 큐브를 놓아요", Icons.Kind.Happy);
+            else ui.SetGuide(tangramMode ? "책상을 찾았어요! 터치해서 칠교판을 놓아요" : "책상을 찾았어요! 터치해서 큐브를 놓아요", Icons.Kind.Happy);
             return;
         }
 

@@ -97,6 +97,10 @@ public static class FoldARBuilder
         cube.baseMaterial = faceMat;
         cube.shadowMaterial = shadowMat;
         board.AddComponent<CubeTouchController>().puzzle = cube;
+        TangramPuzzle tangram = board.AddComponent<TangramPuzzle>();
+        tangram.baseMaterial = faceMat;
+        tangram.shadowMaterial = shadowMat;
+        board.AddComponent<TangramTouchController>().puzzle = tangram;
 
         // 퀴즈 시스템
         GameObject system = new GameObject("QuizSystem");
@@ -114,6 +118,10 @@ public static class FoldARBuilder
         cubeGame.netFolder = folder;
         cubeGame.ui = ui;
         placer.cubeGame = cubeGame;
+        TangramGame tangramGame = system.AddComponent<TangramGame>();
+        tangramGame.puzzle = tangram;
+        tangramGame.ui = ui;
+        placer.tangramGame = tangramGame;
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
