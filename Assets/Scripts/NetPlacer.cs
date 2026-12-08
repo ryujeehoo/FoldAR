@@ -12,6 +12,7 @@ public class NetPlacer : MonoBehaviour
     public QuizManager quizManager;
     public CubeGame cubeGame;         // 3x3 큐브 놀이
     public TangramGame tangramGame;   // 칠교 놀이
+    public CubeLesson cubeLesson;     // 큐브 배우기
     public QuizUI ui;
     public float scanHintTime = 8f;   // 찾는 중 막대가 거의 다 차는 데 걸리는 시간
 
@@ -22,6 +23,7 @@ public class NetPlacer : MonoBehaviour
     TangramTouchController tangramTouch;
     bool cubeMode;
     bool tangramMode;
+    bool lessonMode;
     NetFolder netFolder;
     readonly List<ARRaycastHit> hitInfos = new List<ARRaycastHit>();
     bool isPlacing;
@@ -44,6 +46,12 @@ public class NetPlacer : MonoBehaviour
         ui.onCubeStart = () =>        // 인트로의 "3x3 큐브 놀이" 버튼
         {
             cubeMode = true;
+            StartScanning();
+        };
+        ui.onLessonStart = () =>      // 인트로의 "큐브 배우기" 버튼 (큐브 조작은 큐브 놀이와 같음)
+        {
+            cubeMode = true;
+            lessonMode = true;
             StartScanning();
         };
         ui.onTangramStart = () =>     // 인트로의 "칠교 놀이" 버튼
@@ -112,7 +120,8 @@ public class NetPlacer : MonoBehaviour
             // 큐브 놀이: 줄 돌리기 조작을 켜고, 전개도판 회전 조작은 끔
             if (boardTouch != null) boardTouch.enabled = false;
             if (cubeTouch != null) cubeTouch.enabled = true;
-            cubeGame.OnPlaced();
+            if (lessonMode) cubeLesson.OnPlaced();
+            else cubeGame.OnPlaced();
         }
         else if (tangramMode)
         {

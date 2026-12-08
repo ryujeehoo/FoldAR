@@ -1,0 +1,173 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+
+// 폰 없이 PC에서 돌리는 자동 테스트 (에디터 전용, 앱에는 안 들어감)
+// Editor/FoldARSelfTestRunner.cs가 플레이 모드로 들어간 뒤 이 컴포넌트를 붙임
+public class FoldARSelfTest : MonoBehaviour
+{
+    public static string resultPath;
+    readonly StringBuilder log = new StringBuilder();
+    int fails;
+
+    void Check(bool ok, string name)
+    {
+        log.AppendLine((ok ? "PASS " : "FAIL ") + name);
+        if (!ok) fails++;
+    }
+
+    IEnumerator Start()
+    {
+        yield return CubeTests();
+        yield return LessonTests();
+        TangramTests();
+        log.AppendLine(fails == 0 ? "ALL PASS" : $"{fails} FAILED");
+        System.IO.File.WriteAllText(resultPath, log.ToString());
+        UnityEditor.EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+
+    CubePuzzle NewCube()
+    {
+        CubePuzzle cube = new GameObject("TestCube").AddComponent<CubePuzzle>();
+        cube.Build();
+        return cube;
+    }
+
+    IEnumerator CubeTests()
+    {
+        CubePuzzle cube = NewCube();
+        Check(cube.IsSolved() && !cube.HasHint, "새 큐브는 맞춰져 있고 힌트 없음");
+
+        // 섞은 뒤 힌트대로만 돌리면 풀림
+        for (int trial = 0; trial < 3; trial++)
+        {
+            yield return cube.Scramble(6, 0.01f);
+            Check(!cube.IsSolved(), $"섞으면 안 맞춰짐 #{trial}");
+            int guard = 0;
+            while (cube.TryGetHint(out Vector3Int m) && guard++ < 50) yield return cube.Turn(m.x, m.y, m.z, 0.01f, true);
+            Check(cube.IsSolved() && !cube.HasHint, $"힌트만 따라 하면 풀림 #{trial}");
+        }
+
+        // 엉뚱하게 돌려도 힌트를 따라가면 풀림 (가운데 줄 포함)
+        yield return cube.Scramble(4, 0.01f);
+        yield return cube.Turn(0, 0, 1, 0.01f, true);
+        yield return cube.Turn(2, 1, -1, 0.01f, true);
+        Check(cube.TryGetHint(out Vector3Int h) && h == new Vector3Int(2, 1, 1), "힌트 = 마지막 수의 반대");
+        int g2 = 0;
+        while (cube.TryGetHint(out Vector3Int m) && g2++ < 50) yield return cube.Turn(m.x, m.y, m.z, 0.01f, true);
+        Check(cube.IsSolved(), "엉뚱한 수 뒤에도 힌트로 풀림");
+
+        // 힌트 보는 중에 다시 만들어도 큐브가 멈추지 않음 (이번에 고친 버그)
+        yield return cube.Scramble(2, 0.01f);
+        cube.StartCoroutine(cube.ShowHint(1f));
+        yield return null;
+        Check(cube.IsTurning, "힌트 중에는 IsTurning");
+        cube.Build();
+        yield return null;
+        Check(!cube.IsTurning, "Build 하면 IsTurning 풀림");
+        yield return cube.Turn(1, 1, 1, 0.01f, true);
+        Check(!cube.IsSolved(), "Build 뒤에도 줄이 돌아감");
+
+        // 큐브 기호 방향 확인: 면을 바깥에서 볼 때 시계 방향
+        Color front = cube.ColorAt(new Vector3(0f, 0f, -1.5f));   // 앞면(카메라 쪽) 색
+        Color top = cube.ColorAt(new Vector3(0f, 1.5f, 0f));
+        cube.Build();
+        yield return Run(cube, "R");
+        Check(cube.ColorAt(new Vector3(1f, 1.5f, 0f)) == front, "R: 앞면 오른쪽 줄이 위로 올라감");
+        cube.Build();
+        yield return Run(cube, "U");
+        Check(cube.ColorAt(new Vector3(-1.5f, 1f, 0f)) == front, "U: 앞면 윗줄이 왼쪽으로 감");
+        cube.Build();
+        yield return Run(cube, "F");
+        Check(cube.ColorAt(new Vector3(1.5f, 0f, -1f)) == top, "F: 윗면 앞줄이 오른쪽으로 감");
+
+        // 같은 주문 6번 = 제자리 (기호 해석과 회전이 맞는지)
+        cube.Build();
+        for (int i = 0; i < 6; i++) yield return Run(cube, "R U R' U'");
+        Check(cube.IsSolved(), "R U R' U' 6번이면 제자리");
+        cube.Build();
+        for (int i = 0; i < 6; i++) yield return Run(cube, "R U R' U R U U R'");
+        Check(cube.IsSolved(), "작은 물고기 6번이면 제자리");
+        Destroy(cube.gameObject);
+    }
+
+    IEnumerator Run(CubePuzzle cube, string moves)
+    {
+        foreach (Vector3Int m in CubeLesson.Parse(moves)) yield return cube.Turn(m.x, m.y, m.z, 0.01f, false);
+    }
+
+    // 모든 배우기 단계: 반대로 섞으면 안 맞춰지고, 동작대로 돌리면 맞춰짐
+    IEnumerator LessonTests()
+    {
+        CubePuzzle cube = NewCube();
+        for (int i = 0; i < CubeLesson.lessons.Length; i++)
+        {
+            List<Vector3Int> moves = CubeLesson.Parse(CubeLesson.lessons[i].moves);
+            Check(moves.Count == CubeLesson.lessons[i].moves.Split(' ').Length, $"배우기 {i + 1}: 기호 모두 읽힘");
+            cube.Build();
+            for (int k = moves.Count - 1; k >= 0; k--) yield return cube.Turn(moves[k].x, moves[k].y, -moves[k].z, 0.01f, false);
+            Check(!cube.IsSolved(), $"배우기 {i + 1}: 섞인 상태로 시작");
+            foreach (Vector3Int m in moves) yield return cube.Turn(m.x, m.y, m.z, 0.01f, true);
+            Check(cube.IsSolved(), $"배우기 {i + 1}: 따라 하면 다 맞춰짐");
+        }
+        Destroy(cube.gameObject);
+    }
+
+    void TangramTests()
+    {
+        TangramPuzzle t = new GameObject("TestTangram").AddComponent<TangramPuzzle>();
+        t.Build();
+        for (int li = 0; li < TangramPuzzle.levels.Length; li++)
+        {
+            t.StartLevel(li);
+            TangramPuzzle.Level level = t.Current;
+            Check(t.UsedCount == level.slots.Length, $"칠교 {li + 1}: 쓰는 조각 수 = 자리 수");
+
+            // 처음 늘어놓은 조각끼리 안 겹침 (원으로 대강), 정답 각도가 아님
+            List<TangramPuzzle.Piece> used = new List<TangramPuzzle.Piece>();
+            foreach (TangramPuzzle.Piece p in t.Pieces) if (p.used) used.Add(p);
+            bool apart = true;
+            for (int a = 0; a < used.Count; a++)
+                for (int b = a + 1; b < used.Count; b++)
+                    if (Vector3.Distance(used[a].transform.localPosition, used[b].transform.localPosition) < 0.06f) apart = false;
+            Check(apart, $"칠교 {li + 1}: 처음 조각들이 떨어져 있음");
+
+            // 각도만 틀리게 정답 자리에 놓으면 안 붙고 "거의" 알림
+            bool near = false;
+            t.onNearMiss = () => near = true;
+            TangramPuzzle.Piece first = used[0];
+            int slot0 = System.Array.FindIndex(level.slots, s => s.kind == first.kind);
+            first.rot = (level.slots[slot0].rot + 1) % 8;
+            first.transform.localRotation = Quaternion.Euler(0f, -45f * first.rot, 0f);
+            first.transform.localPosition = t.SlotPosition(slot0);
+            Check(!t.TrySnap(first, true) && near, $"칠교 {li + 1}: 각도가 틀리면 안 붙고 격려 문구");
+
+            // 같은 종류는 뒤에서부터 자리에 넣음 (같은 모양 조각 바꿔 놓기 확인), 대칭 각도로 넣음
+            for (int si = level.slots.Length - 1; si >= 0; si--)
+            {
+                TangramPuzzle.Slot s = level.slots[si];
+                TangramPuzzle.Piece p = null;
+                for (int k = used.Count - 1; k >= 0; k--) if (!used[k].placed && used[k].kind == s.kind) { p = used[k]; break; }
+                int sym = s.kind == TangramPuzzle.Kind.Square ? 2 : s.kind == TangramPuzzle.Kind.Para ? 4 : 0;
+                p.rot = (s.rot + sym) % 8;
+                p.transform.localRotation = Quaternion.Euler(0f, -45f * p.rot, 0f);
+                p.transform.localPosition = t.SlotPosition(si) + new Vector3(0.012f, 0f, -0.01f);   // 1.6cm 어긋남
+                Check(t.TrySnap(p), $"칠교 {li + 1}: {s.kind} 자리 {si}에 붙음");
+            }
+            Check(t.IsSolved, $"칠교 {li + 1}: 다 맞춤");
+        }
+        // 2.5cm 떨어지면 안 붙음
+        t.StartLevel(0);
+        TangramPuzzle.Piece q = null;
+        foreach (TangramPuzzle.Piece p in t.Pieces) if (p.used) { q = p; break; }
+        int qs = System.Array.FindIndex(t.Current.slots, s => s.kind == q.kind);
+        q.rot = t.Current.slots[qs].rot;
+        q.transform.localRotation = Quaternion.Euler(0f, -45f * q.rot, 0f);
+        q.transform.localPosition = t.SlotPosition(qs) + new Vector3(0.025f, 0f, 0f);
+        Check(!t.TrySnap(q), "칠교: 2.5cm 떨어지면 안 붙음");
+        Destroy(t.gameObject);
+    }
+}
+#endif

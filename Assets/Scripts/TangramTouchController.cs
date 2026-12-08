@@ -14,6 +14,7 @@ public class TangramTouchController : MonoBehaviour
     Vector3 grabOffset;   // 조각 중심 - 처음 누른 점 (판 좌표)
     Vector2 startPos;
     bool dragging;
+    int drops;
 
     void Update()
     {
@@ -73,8 +74,10 @@ public class TangramTouchController : MonoBehaviour
             grabbed = null;
             if (dragging)
             {
+                // 내려놓은 순서대로 아주 조금씩 높게 (겹친 조각끼리 깜빡이지 않고 나중 것이 위에 보이게)
+                drops = (drops + 1) % 20;
                 Vector3 lp = piece.transform.localPosition;
-                piece.transform.localPosition = new Vector3(lp.x, puzzle.thickness * 0.5f, lp.z);
+                piece.transform.localPosition = new Vector3(lp.x, puzzle.thickness * 0.5f + drops * 0.0003f, lp.z);
                 puzzle.TrySnap(piece, true);
             }
             else

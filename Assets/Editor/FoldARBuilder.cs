@@ -122,6 +122,10 @@ public static class FoldARBuilder
         tangramGame.puzzle = tangram;
         tangramGame.ui = ui;
         placer.tangramGame = tangramGame;
+        CubeLesson lesson = system.AddComponent<CubeLesson>();
+        lesson.puzzle = cube;
+        lesson.ui = ui;
+        placer.cubeLesson = lesson;
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

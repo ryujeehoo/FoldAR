@@ -48,6 +48,17 @@ public class CubePuzzle : MonoBehaviour
 
     public void ClearHistory() { history.Clear(); }
     public bool HasHint => history.Count > 0;
+    public Vector3Int LastTurn { get; private set; }   // 방금 돌린 수 (axis, layer, sign), 배우기 모드에서 맞게 돌렸는지 확인용
+
+    // 힌트로 보여 줄 수 = 기록의 마지막 수를 거꾸로
+    public bool TryGetHint(out Vector3Int move)
+    {
+        move = Vector3Int.zero;
+        if (history.Count == 0) return false;
+        Vector3Int last = history[history.Count - 1];
+        move = new Vector3Int(last.x, last.y, -last.z);
+        return true;
+    }
 
     // 기록에 쌓되, 바로 앞 수를 되돌린 것이면 둘 다 지움
     void Record(int axis, int layer, int sign)
@@ -59,6 +70,10 @@ public class CubePuzzle : MonoBehaviour
 
     public void Build()
     {
+        // 돌리던 줄이나 힌트가 남아 있으면 멈춤 (안 멈추면 IsTurning이 true로 남아 큐브가 영영 안 돌아감)
+        StopAllCoroutines();
+        IsTurning = false;
+        arrowObject = null;
         if (cubeRoot != null) Destroy(cubeRoot.gameObject);
         history.Clear();
         cubies.Clear();
@@ -164,17 +179,23 @@ public class CubePuzzle : MonoBehaviour
         }
         Destroy(pivot.gameObject);
         Record(axis, layer, sign);
+        LastTurn = new Vector3Int(axis, layer, sign);
         IsTurning = false;
         if (byPlayer) onPlayerTurn?.Invoke();
     }
 
-    // 힌트: 돌릴 줄 둘레에 휘어진 화살표를 띄우고, 그 줄을 돌릴 방향으로 살짝 흔들어 보여 줌
+    // 힌트: 기록의 마지막 수를 거꾸로 돌리라고 보여 줌
     public IEnumerator ShowHint(float time = 1.8f)
     {
-        if (IsTurning || history.Count == 0) yield break;
-        IsTurning = true;   // 힌트 보는 동안은 못 돌리게
-        Vector3Int move = history[history.Count - 1];
-        int axis = move.x, layer = move.y, sign = -move.z;
+        if (IsTurning || !TryGetHint(out Vector3Int move)) yield break;
+        yield return ShowMove(move.x, move.y, move.z, time);
+    }
+
+    // 돌릴 줄 둘레에 휘어진 화살표를 띄우고, 그 줄을 돌릴 방향으로 살짝 흔들어 보여 줌
+    public IEnumerator ShowMove(int axis, int layer, int sign, float time)
+    {
+        if (IsTurning) yield break;
+        IsTurning = true;   // 보여 주는 동안은 못 돌리게
         Sfx.Play("tap");
 
         Vector3 axisVector = Vector3.zero;
@@ -223,6 +244,31 @@ public class CubePuzzle : MonoBehaviour
         materials.Remove(arrowMat);
         Destroy(arrowMat);
         IsTurning = false;
+    }
+
+    // 계속 떠 있는 화살표 (배우기 모드: 아이가 돌릴 때까지 다음에 돌릴 줄을 보여 줌)
+    GameObject arrowObject;
+
+    public void ShowArrow(int axis, int layer, int sign)
+    {
+        HideArrow();
+        Vector3 axisVector = Vector3.zero;
+        axisVector[axis] = 1f;
+        arrowObject = new GameObject("StepArrow");
+        arrowObject.transform.SetParent(cubeRoot, false);
+        arrowObject.AddComponent<MeshFilter>().sharedMesh = MakeArrowMesh(axisVector, layer * cubieSize, sign);
+        arrowObject.AddComponent<MeshRenderer>().sharedMaterial = MakeMaterial(hintColor);
+    }
+
+    public void HideArrow()
+    {
+        if (arrowObject == null) return;
+        Material m = arrowObject.GetComponent<MeshRenderer>().sharedMaterial;
+        materials.Remove(m);
+        Destroy(m);
+        Destroy(arrowObject.GetComponent<MeshFilter>().sharedMesh);
+        Destroy(arrowObject);
+        arrowObject = null;
     }
 
     // 줄 둘레를 도는 화살표: 납작한 고리 + 바깥 띠 (어느 쪽에서 봐도 보이게), 끝에 화살촉

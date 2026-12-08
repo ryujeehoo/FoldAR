@@ -86,6 +86,9 @@ public class TangramPuzzle : MonoBehaviour
 
     public Transform Root => root;
     public bool Locked { get; set; }      // 다 맞춘 뒤에는 못 움직이게
+    public IReadOnlyList<Piece> Pieces => pieces;   // 자동 테스트용
+    public Level Current => level;
+    public Vector3 SlotPosition(int i) => ToLocal(level.slots[i].center);
     public System.Action onPiecePlaced;   // 조각 하나가 제자리에 붙었을 때
     public System.Action onNearMiss;      // 자리는 맞는데 각도만 다를 때 (격려 문구용)
     public float nearDistance = 0.035f;
@@ -168,21 +171,58 @@ public class TangramPuzzle : MonoBehaviour
         Scatter(used);
     }
 
-    // 실루엣 아래 (카메라 쪽)에 두 줄로 늘어놓고, 정답 각도와 다르게 돌려 둠
+    // 실루엣 아래 (카메라 쪽)에 줄지어 늘어놓고, 정답 각도와 다르게 돌려 둠
+    // 조각 크기(꼭짓점까지 거리)만큼 띄워서 처음부터 서로 겹치지 않게 함
     void Scatter(List<Piece> used)
     {
-        int perRow = used.Count <= 4 ? used.Count : 4;
-        for (int i = 0; i < used.Count; i++)
+        const float gap = 0.015f, maxRowWidth = 0.62f;
+        float top = float.MaxValue, far = float.MinValue;   // 실루엣의 카메라 쪽 끝, 먼 쪽 끝
+        foreach (Slot s in level.slots)
         {
-            int row = i / perRow, col = i % perRow;
-            int inRow = Mathf.Min(perRow, used.Count - row * perRow);
-            float x = (col - (inRow - 1) * 0.5f) * 0.13f;
-            float z = -0.12f - row * 0.13f;
-            Piece p = used[i];
-            p.rot = Random.Range(0, 8);
-            p.transform.localPosition = new Vector3(x, thickness * 0.5f, z);
-            p.transform.localRotation = RotOf(p.rot);
+            foreach (Vector3 v in SlotVertices(s))
+            {
+                top = Mathf.Min(top, v.z);
+                far = Mathf.Max(far, v.z);
+            }
         }
+
+        List<List<Piece>> rows = new List<List<Piece>> { new List<Piece>() };
+        float width = 0f;
+        foreach (Piece p in used)
+        {
+            float d = Radius(p.kind) * 2f + gap;
+            if (width + d > maxRowWidth && rows[rows.Count - 1].Count > 0)
+            {
+                rows.Add(new List<Piece>());
+                width = 0f;
+            }
+            rows[rows.Count - 1].Add(p);
+            width += d;
+        }
+
+        float z = top - 0.03f;
+        foreach (List<Piece> row in rows)
+        {
+            float rowRadius = 0f, rowWidth = 0f;
+            foreach (Piece p in row)
+            {
+                rowRadius = Mathf.Max(rowRadius, Radius(p.kind));
+                rowWidth += Radius(p.kind) * 2f + gap;
+            }
+            z -= rowRadius;
+            float x = -rowWidth * 0.5f;
+            foreach (Piece p in row)
+            {
+                float r = Radius(p.kind);
+                p.rot = Random.Range(0, 8);
+                p.transform.localPosition = new Vector3(x + r + gap * 0.5f, thickness * 0.5f, z);
+                p.transform.localRotation = RotOf(p.rot);
+                x += r * 2f + gap;
+            }
+            z -= rowRadius + gap;
+        }
+        // 실루엣 + 조각 전체의 가운데가 책상에 놓은 자리에 오도록 통째로 옮김
+        root.localPosition = new Vector3(0f, 0f, -(far + z) * 0.5f);
         // 조각이 처음부터 정답 각도로 놓여 있으면 너무 쉬우니 한 칸씩 더 돌림
         foreach (Piece p in used)
         {
@@ -228,6 +268,14 @@ public class TangramPuzzle : MonoBehaviour
         obj.AddComponent<MeshRenderer>().sharedMaterial = mat;
         obj.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         silhouette = obj.transform;
+    }
+
+    // 조각 중심에서 가장 먼 꼭짓점까지 거리 (미터). 어느 각도로 돌려도 이 원 안에 들어감
+    float Radius(Kind kind)
+    {
+        float r = 0f;
+        foreach (Vector2 v in shapes[kind]) r = Mathf.Max(r, v.magnitude);
+        return r * unit;
     }
 
     // 정답 자리의 꼭짓점 (판 좌표, 바닥 높이 0)

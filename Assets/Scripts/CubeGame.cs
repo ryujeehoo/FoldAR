@@ -22,7 +22,6 @@ public class CubeGame : MonoBehaviour
 
     void Start()
     {
-        puzzle.onPlayerTurn = OnPlayerTurn;
         ui.onCubeUnfold = OnUnfold;
         ui.onCubeShuffle = () => { if (!busy) StartCoroutine(StartLevel()); };
         ui.onCubeHint = () =>
@@ -44,6 +43,7 @@ public class CubeGame : MonoBehaviour
     {
         if (built) return;
         built = true;
+        puzzle.onPlayerTurn = OnPlayerTurn;   // 큐브 배우기와 같은 큐브를 쓰므로 놓을 때 연결
         puzzle.Build();
         StartCoroutine(StartLevel());
     }

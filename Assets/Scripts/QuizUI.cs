@@ -17,6 +17,7 @@ public class QuizUI : MonoBehaviour
     public System.Action onHandFold;
     public System.Action onCubeStart, onCubeUnfold, onCubeShuffle, onCubeNext, onCubeHint;   // 3x3 큐브 놀이
     public System.Action onTangramStart, onTangramReset, onTangramNext, onTangramHint;   // 칠교 놀이
+    public System.Action onLessonStart, onLessonReplay, onLessonHint, onLessonNext;       // 큐브 배우기
 
     Font font, customFont;
     Sprite rounded;
@@ -26,6 +27,8 @@ public class QuizUI : MonoBehaviour
     GameObject cubePanel, cubeNextButton;
     Button cubeHintButton;
     GameObject tangramPanel, tangramNextButton, homeButton;
+    GameObject lessonPanel, lessonNextButton;
+    Text lessonNextLabel;
     Text tangramNextLabel;
     Text cubeUnfoldLabel;
     Image timerFill, scanFill, feedbackIcon, guideIcon;
@@ -210,6 +213,16 @@ public class QuizUI : MonoBehaviour
 
     public void HideCubePanel() { cubePanel.SetActive(false); }
 
+    // 큐브 배우기 버튼: 다시 보기 · 힌트, 다 따라 하면 다음 단계 (마지막이면 처음 단계로)
+    public void ShowLessonPanel(bool finished, bool last = false)
+    {
+        lessonNextButton.SetActive(finished);
+        lessonNextLabel.text = last ? "처음 단계로" : "다음 단계";
+        lessonPanel.SetActive(true);
+    }
+
+    public void HideLessonPanel() { lessonPanel.SetActive(false); }
+
     // 칠교 놀이 버튼: 처음부터 다시, 다 맞추면 다음 퍼즐 (마지막이면 처음 퍼즐로)
     public void ShowTangramPanel(bool solved, bool last)
     {
@@ -325,6 +338,15 @@ public class QuizUI : MonoBehaviour
         cubeNextButton = MakeButton("NextLevel", cubePanel.transform, "다음 단계", 54, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onCubeNext?.Invoke()).gameObject;
         cubePanel.SetActive(false);
 
+        // 큐브 배우기 버튼
+        lessonPanel = MakeArea("Lesson", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
+        MakeButton("Replay", lessonPanel.transform, "다시 보기", 46, candy[2], new Vector2(0f, 0.53f), new Vector2(0.49f, 1f), () => onLessonReplay?.Invoke());
+        MakeButton("Hint", lessonPanel.transform, "힌트", 46, candy[0], new Vector2(0.51f, 0.53f), new Vector2(1f, 1f), () => onLessonHint?.Invoke());
+        Button lessonNext = MakeButton("NextLesson", lessonPanel.transform, "다음 단계", 54, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onLessonNext?.Invoke());
+        lessonNextButton = lessonNext.gameObject;
+        lessonNextLabel = lessonNext.GetComponentInChildren<Text>();
+        lessonPanel.SetActive(false);
+
         // 칠교 놀이 버튼
         tangramPanel = MakeArea("Tangram", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
         MakeButton("Hint", tangramPanel.transform, "힌트", 46, candy[0], new Vector2(0f, 0.53f), new Vector2(0.49f, 1f), () => onTangramHint?.Invoke());
@@ -382,17 +404,22 @@ public class QuizUI : MonoBehaviour
         Text sub = MakeText("Subtitle", panel, 50, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.36f), new Vector2(0.95f, 0.44f));
         sub.text = "접고 펼치는 말랑말랑 두뇌교실";
 
-        MakeButton("Start", panel, "시작하기!", 78, nextColor, new Vector2(0.18f, 0.19f), new Vector2(0.82f, 0.29f), () =>
+        MakeButton("Start", panel, "시작하기!", 78, nextColor, new Vector2(0.18f, 0.255f), new Vector2(0.82f, 0.345f), () =>
         {
             introPanel.SetActive(false);
             onStart?.Invoke();
         });
-        MakeButton("CubeStart", panel, "3x3 큐브 놀이", 50, candy[1], new Vector2(0.1f, 0.08f), new Vector2(0.49f, 0.17f), () =>
+        MakeButton("LessonStart", panel, "큐브 배우기", 50, candy[0], new Vector2(0.1f, 0.165f), new Vector2(0.49f, 0.24f), () =>
+        {
+            introPanel.SetActive(false);
+            onLessonStart?.Invoke();
+        });
+        MakeButton("CubeStart", panel, "3x3 큐브 놀이", 50, candy[1], new Vector2(0.51f, 0.165f), new Vector2(0.9f, 0.24f), () =>
         {
             introPanel.SetActive(false);
             onCubeStart?.Invoke();
         });
-        MakeButton("TangramStart", panel, "칠교 놀이", 50, candy[2], new Vector2(0.51f, 0.08f), new Vector2(0.9f, 0.17f), () =>
+        MakeButton("TangramStart", panel, "칠교 놀이", 50, candy[2], new Vector2(0.1f, 0.075f), new Vector2(0.9f, 0.15f), () =>
         {
             introPanel.SetActive(false);
             onTangramStart?.Invoke();
