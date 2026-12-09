@@ -8,6 +8,9 @@ public class CubeTouchController : MonoBehaviour
     public float rotSpeed = 0.25f;
     public float zoomSpeed = 0.002f;
     public float dragThreshold = 40f;   // 이만큼(픽셀) 밀어야 줄이 돌아감
+    public float dragThresholdMm = 3.5f; // 화면이 촘촘한 폰(S24 울트라 약 500ppi)에서는 실제 손가락 거리(mm)로 계산
+
+    float Threshold => Screen.dpi > 0f ? Mathf.Max(dragThreshold, Screen.dpi * dragThresholdMm / 25.4f) : dragThreshold;
 
     enum DragMode { None, Layer, Spin }
     DragMode mode;
@@ -78,7 +81,7 @@ public class CubeTouchController : MonoBehaviour
             // x축 터치 이동량에 비례하여 y축 방향으로 회전
             transform.Rotate(Vector3.up, (pos.x - lastPos.x) * -1f * rotSpeed, Space.World);
         }
-        else if (mode == DragMode.Layer && !turned && !puzzle.IsTurning && (pos - startPos).magnitude > dragThreshold)
+        else if (mode == DragMode.Layer && !turned && !puzzle.IsTurning && (pos - startPos).magnitude > Threshold)
         {
             turned = true;
             TurnByDrag(pos - startPos);

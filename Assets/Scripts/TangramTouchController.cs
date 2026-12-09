@@ -7,6 +7,9 @@ public class TangramTouchController : MonoBehaviour
 {
     public TangramPuzzle puzzle;
     public float dragThreshold = 18f;   // 이만큼(픽셀) 움직이면 끌기, 아니면 톡 누르기
+    public float dragThresholdMm = 2f;  // 화면이 촘촘한 폰에서는 실제 손가락 거리(mm) 기준 (S24 울트라 약 40픽셀)
+
+    float Threshold => Screen.dpi > 0f ? Mathf.Max(dragThreshold, Screen.dpi * dragThresholdMm / 25.4f) : dragThreshold;
     public float liftHeight = 0.012f;   // 끄는 동안 살짝 들어 올림
     public float maxRadius = 0.45f;     // 조각이 판 밖으로 너무 멀리 못 가게
 
@@ -56,7 +59,7 @@ public class TangramTouchController : MonoBehaviour
 
         if (held)
         {
-            if (!dragging && (pos - startPos).magnitude > dragThreshold)
+            if (!dragging && (pos - startPos).magnitude > Threshold)
             {
                 dragging = true;
                 Sfx.Play("tap", 0.4f);

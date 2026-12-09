@@ -106,8 +106,21 @@ public class QuizUI : MonoBehaviour
         feedbackTime = -1f;
     }
 
+    RectTransform safeRect;
+    Rect lastSafeArea;
+
+    void ApplySafeArea()
+    {
+        Rect area = Screen.safeArea;
+        lastSafeArea = area;
+        if (Screen.width <= 0 || Screen.height <= 0) return;
+        safeRect.anchorMin = new Vector2(area.xMin / Screen.width, area.yMin / Screen.height);
+        safeRect.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
+    }
+
     void Update()
     {
+        if (Screen.safeArea != lastSafeArea) ApplySafeArea();
         homeButton.SetActive(!introPanel.activeSelf);
 
         // 인트로 아이콘들이 둥실둥실
@@ -239,8 +252,13 @@ public class QuizUI : MonoBehaviour
         CanvasScaler scaler = canvasObj.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1080, 1920);
-        scaler.matchWidthOrHeight = 0.5f;
-        Transform root = canvasObj.transform;
+        // 세로로 긴 폰(갤럭시 S24 울트라 19.5:9)에서도 가로 폭은 1080 기준 그대로 -> 글자·버튼이 옆으로 넘치지 않고 위아래로만 늘어남
+        scaler.matchWidthOrHeight = 0f;
+
+        // 화면 위 카메라 구멍·둥근 모서리를 피하는 안전 영역 (AR 카메라 화면은 끝까지, UI만 안쪽에)
+        safeRect = MakeRect("SafeArea", canvasObj.transform, Vector2.zero, Vector2.one);
+        ApplySafeArea();
+        Transform root = safeRect;
 
         // 상단 상태 줄: 레벨 / 난이도 별 / 점수
         Transform status = MakePanel("Status", root, new Vector2(0.03f, 0.935f), new Vector2(0.97f, 0.985f), cardColor);
@@ -356,7 +374,7 @@ public class QuizUI : MonoBehaviour
         tangramNextLabel = tangramNext.GetComponentInChildren<Text>();
         tangramPanel.SetActive(false);
 
-        BuildIntro(root);
+        BuildIntro(canvasObj.transform);   // 인트로 배경은 화면 끝까지 덮음
 
         HidePanels();
         SetResult("", Color.white);
