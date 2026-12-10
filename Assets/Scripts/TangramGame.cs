@@ -74,9 +74,11 @@ public class TangramGame : MonoBehaviour
         bool last = level == TangramPuzzle.levels.Length - 1;
         ui.SetGuide("");
         ui.SetQuestion(last ? "칠교 박사 완성!" : "다 맞췄어요!");
-        ui.SetDetail(hints > 0 ? $"{TangramPuzzle.levels[level].name} 완성 (힌트 {hints}번)" : $"{TangramPuzzle.levels[level].name} 완성");
+        ui.SetDetail(hints > 0 ? $"{TangramPuzzle.levels[level].name} 완성! 입체로 솟았어요 (힌트 {hints}번)" : $"{TangramPuzzle.levels[level].name} 완성! 입체로 솟았어요, 옆에서도 봐요");
+        puzzle.StartCoroutine(puzzle.RiseUp());
         ui.ShowFeedback(true);
-        Sfx.Play("correct");
+        Sfx.Play("clear");
+        Haptics.Tap(40);
         Bounds b = puzzle.WorldBounds();
         StarBurst.Spawn(b.center + Vector3.up * 0.02f, Mathf.Max(b.extents.x, b.extents.z), puzzle.baseMaterial);
         ui.ShowTangramPanel(true, last);

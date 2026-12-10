@@ -139,9 +139,11 @@ public class TangramPuzzle : MonoBehaviour
     public void StartLevel(int index)
     {
         level = levels[index];
-        if (hintRoutine != null) { StopCoroutine(hintRoutine); hintRoutine = null; }
+        StopAllCoroutines();   // 힌트 깜빡임, 솟아오르기 등 이전 단계 움직임 멈춤
+        hintRoutine = null;
         foreach (Transform child in root) if (child.name == "HintSlot") Destroy(child.gameObject);
         foreach (Piece p in pieces) p.transform.localScale = Vector3.one;
+        Risen = false;
         for (int i = 0; i < slotTaken.Length; i++) slotTaken[i] = false;
         BuildSilhouette();
 
@@ -350,7 +352,8 @@ public class TangramPuzzle : MonoBehaviour
             p.transform.localPosition = new Vector3(target.x, thickness * 0.5f, target.z);
             p.transform.localRotation = RotOf(p.rot);
             PlacedCount++;
-            Sfx.Play("pop");
+            Sfx.Play("snap", 0.9f, 1f + 0.07f * (PlacedCount - 1));   // 연속으로 맞출수록 음이 올라감
+            Haptics.Tap(20);
             StartCoroutine(Bounce(p.transform));
             onPiecePlaced?.Invoke();
             return true;
@@ -395,7 +398,7 @@ public class TangramPuzzle : MonoBehaviour
         obj.AddComponent<MeshFilter>().sharedMesh = mesh;
         Material mat = MakeMaterial(baseMaterial, p.transform.GetComponent<MeshRenderer>().sharedMaterial.color);
         obj.AddComponent<MeshRenderer>().sharedMaterial = mat;
-        Sfx.Play("tap");
+        Sfx.Play("hint", 0.8f);
 
         const float time = 1.8f;
         for (float t = 0f; t < time && !p.placed; t += Time.deltaTime)
@@ -425,6 +428,52 @@ public class TangramPuzzle : MonoBehaviour
     }
 
     public bool IsSolved => level != null && PlacedCount >= level.slots.Length;
+
+    // 우리 앱만의 칠교: 다 맞추면 납작한 그림이 책상 위에서 입체로 쑥 솟아오름
+    // (2D 그림 -> 3D 입체. AR이라서 폰을 들고 옆으로 돌아가며 볼 수 있음)
+    public float riseHeight = 0.05f;
+    public bool Risen { get; private set; }
+
+    public IEnumerator RiseUp()
+    {
+        yield return new WaitForSeconds(0.35f);   // 마지막 조각 통통 튀는 게 끝난 뒤
+        float k = riseHeight / thickness;
+        int order = 0;
+        foreach (Piece p in pieces)
+        {
+            if (!p.used) continue;
+            StartCoroutine(RisePiece(p.transform, k));
+            Sfx.Play("pop", 0.6f, 1f + 0.08f * order++);   // 하나씩 솟을 때마다 음이 올라감
+            yield return new WaitForSeconds(0.12f);
+        }
+        yield return new WaitForSeconds(0.5f);
+        Risen = true;
+    }
+
+    IEnumerator RisePiece(Transform t, float k)
+    {
+        Vector3 pos = t.localPosition;
+        const float time = 0.45f;
+        for (float a = 0f; a < time; a += Time.deltaTime)
+        {
+            SetHeight(t, pos, Mathf.LerpUnclamped(1f, k, EaseOutBack(a / time)));
+            yield return null;
+        }
+        SetHeight(t, pos, k);
+    }
+
+    // 바닥은 책상에 붙인 채 위로만 늘림 (조각 메시는 두께 가운데가 원점)
+    void SetHeight(Transform t, Vector3 pos, float s)
+    {
+        t.localScale = new Vector3(1f, s, 1f);
+        t.localPosition = new Vector3(pos.x, pos.y + thickness * 0.5f * (s - 1f), pos.z);
+    }
+
+    static float EaseOutBack(float t)
+    {
+        const float c1 = 1.70158f, c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+    }
 
     public Bounds WorldBounds()
     {

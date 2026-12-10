@@ -196,7 +196,7 @@ public class CubePuzzle : MonoBehaviour
     {
         if (IsTurning) yield break;
         IsTurning = true;   // 보여 주는 동안은 못 돌리게
-        Sfx.Play("tap");
+        Sfx.Play("hint", 0.7f);
 
         Vector3 axisVector = Vector3.zero;
         axisVector[axis] = 1f;

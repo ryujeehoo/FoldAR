@@ -53,13 +53,14 @@ public static class NetBuilder
 {
     static readonly Color[] palette =
     {
-        new Color(0.98f, 0.78f, 0.46f),
-        new Color(0.62f, 0.88f, 0.80f),
-        new Color(0.81f, 0.80f, 0.96f),
-        new Color(0.96f, 0.77f, 0.70f),
-        new Color(0.71f, 0.83f, 0.96f),
-        new Color(0.75f, 0.87f, 0.59f),
-        new Color(0.93f, 0.75f, 0.82f),
+        // 흐린 파스텔은 카메라 화면 위에서 회색 그림자처럼 보여서, 밝고 또렷한 사탕색으로
+        new Color(1f, 0.76f, 0.28f),
+        new Color(0.30f, 0.80f, 0.66f),
+        new Color(0.60f, 0.54f, 0.96f),
+        new Color(1f, 0.52f, 0.44f),
+        new Color(0.34f, 0.66f, 0.98f),
+        new Color(0.60f, 0.84f, 0.32f),
+        new Color(0.98f, 0.52f, 0.72f),
     };
 
     public static Vector2[] Rect(float width, float height)

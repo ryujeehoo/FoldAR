@@ -23,6 +23,8 @@ public static class FoldARBuilder
         Directory.CreateDirectory("Assets/Prefabs");
 
         Material faceMat = CreateLitMaterial("Assets/Materials/M_Face.mat", Color.white);
+        faceMat.EnableKeyword("_EMISSION");   // 면이 자기 색으로 살짝 빛나는 기능을 빌드에 포함
+        faceMat.SetColor("_EmissionColor", Color.black);
         Material planeMat = CreateTransparentMaterial("Assets/Materials/M_Plane.mat", new Color(1f, 1f, 1f, 0.18f));
         Material indicatorMat = CreateTransparentMaterial("Assets/Materials/M_Indicator.mat", new Color(1f, 0.62f, 0.7f, 0.75f));
         Material shadowMat = CreateTransparentMaterial("Assets/Materials/M_Shadow.mat", new Color(1f, 1f, 1f, 0.45f));
@@ -91,7 +93,7 @@ public static class FoldARBuilder
         NetFolder folder = board.AddComponent<NetFolder>();
         folder.faceMaterial = faceMat;
         folder.shadowMaterial = shadowMat;
-        folder.faceSize = 0.1f;   // 정육면체 한 변 10cm (책상 위에서 잘 보이게)
+        folder.faceSize = 0.13f;   // 정육면체 한 변 13cm (10cm에서 1.3배, 책상 위에서 더 잘 보이게)
         board.AddComponent<ShapeTouchController>();
         CubePuzzle cube = board.AddComponent<CubePuzzle>();
         cube.baseMaterial = faceMat;

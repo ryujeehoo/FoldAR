@@ -4,7 +4,7 @@ using UnityEngine;
 // (기본 폰트는 컬러 이모지를 못 그려서 직접 그림)
 public static class Icons
 {
-    public enum Kind { Star, Heart, Happy, Oops, CubeBuddy, Sun, Book, Arrows }
+    public enum Kind { Star, Heart, Happy, Oops, CubeBuddy, Sun, Book, Arrows, Net, Tangram, Bulb, House, Replay }
 
     static readonly Color ink = new Color(0.16f, 0.2f, 0.32f);
     static readonly Color yellow = new Color(1f, 0.83f, 0.35f);
@@ -82,8 +82,81 @@ public static class Icons
                 bool headO = q.x >= 0.38f && q.x < 1f && Mathf.Abs(q.y) < (1f - q.x) * 0.9f + 0.06f;
                 Outlined(ref c, shaftO || headO, shaft || head, mint);
                 break;
+            case Kind.Net:
+                // 정육면체 십자 전개도 (전개도 퀴즈)
+                {
+                    float cell = 0.45f;
+                    int cx = Mathf.FloorToInt((p.x + 0.9f) / cell), cy = Mathf.FloorToInt((p.y + 0.675f) / cell);
+                    bool on = cy == 1 ? cx >= 0 && cx <= 3 : (cy == 0 || cy == 2) && cx == 1;
+                    if (on)
+                    {
+                        Vector2 local = new Vector2((p.x + 0.9f) / cell - cx, (p.y + 0.675f) / cell - cy);
+                        bool edge = local.x < 0.12f || local.x > 0.88f || local.y < 0.12f || local.y > 0.88f;
+                        Color[] fills = { pink, mint, yellow, lilac, sky, orange };
+                        c = edge ? ink : fills[(cx + cy * 2) % fills.Length];
+                    }
+                }
+                break;
+            case Kind.Tangram:
+                // 칠교판 정사각형 (칠교 놀이)
+                {
+                    Vector2[][] pieces =
+                    {
+                        Tan(0, 0, 4, 0, 2, 2), Tan(0, 0, 2, 2, 0, 4), Tan(4, 4, 2, 4, 4, 2), Tan(4, 0, 4, 2, 3, 1),
+                        Tan(3, 1, 4, 2, 3, 3, 2, 2), Tan(2, 2, 3, 3, 1, 3), Tan(0, 4, 1, 3, 3, 3, 2, 4),
+                    };
+                    Color[] fills = { pink, sky, lilac, mint, yellow, orange, mint };
+                    for (int i = 0; i < pieces.Length; i++)
+                    {
+                        if (InPolygon(p, pieces[i], -0.04f)) c = fills[i];
+                        else if (InPolygon(p, pieces[i], 0.04f) && c.a == 0f) c = ink;
+                    }
+                }
+                break;
+            case Kind.Bulb:
+                // 전구 (힌트)
+                {
+                    Vector2 g = p - new Vector2(0f, 0.18f);
+                    bool glass = g.magnitude < 0.58f || (Mathf.Abs(p.x) < 0.3f && p.y > -0.42f && p.y < 0.2f);
+                    bool glassO = g.magnitude < 0.7f || (Mathf.Abs(p.x) < 0.42f && p.y > -0.5f && p.y < 0.2f);
+                    bool cap = Mathf.Abs(p.x) < 0.3f && p.y <= -0.42f && p.y > -0.8f;
+                    bool capO = Mathf.Abs(p.x) < 0.42f && p.y <= -0.4f && p.y > -0.92f;
+                    Outlined(ref c, glassO || capO, glass, yellow);
+                    if (cap && Mathf.Repeat((p.y + 0.8f) / 0.13f, 1f) < 0.6f) c = lilac;
+                    if ((p - new Vector2(-0.2f, 0.38f)).magnitude < 0.11f) c = Color.white;
+                }
+                break;
+            case Kind.House:
+                // 집 (처음 화면으로)
+                {
+                    Vector2[] roof = { new Vector2(-0.85f, 0.1f), new Vector2(0f, 0.85f), new Vector2(0.85f, 0.1f) };
+                    Vector2[] body = { new Vector2(-0.6f, -0.8f), new Vector2(0.6f, -0.8f), new Vector2(0.6f, 0.15f), new Vector2(-0.6f, 0.15f) };
+                    Outlined(ref c, InPolygon(p, body, 0.1f), InPolygon(p, body, 0f), sky);
+                    Outlined(ref c, InPolygon(p, roof, 0.1f), InPolygon(p, roof, 0f), pink);
+                    if (Mathf.Abs(p.x) < 0.17f && p.y > -0.8f && p.y < -0.25f) c = ink;
+                }
+                break;
+            case Kind.Replay:
+                // 빙글 화살표 (다시 보기)
+                {
+                    float rr = p.magnitude;
+                    float ang = Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg;
+                    bool ring = rr > 0.42f && rr < 0.7f && !(ang > 45f && ang < 100f);
+                    bool ringO = rr > 0.32f && rr < 0.8f && !(ang > 50f && ang < 95f);
+                    Vector2[] tip = { new Vector2(0.15f, 0.42f), new Vector2(0.15f, 1.0f), new Vector2(0.62f, 0.62f) };
+                    Outlined(ref c, ringO || InPolygon(p, tip, 0.1f), ring || InPolygon(p, tip, 0f), mint);
+                }
+                break;
         }
         return c;
+    }
+
+    // 칠교 아이콘용: 0~4 칸 좌표를 -0.8~0.8로
+    static Vector2[] Tan(params float[] xy)
+    {
+        Vector2[] pts = new Vector2[xy.Length / 2];
+        for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(xy[i * 2] / 4f * 1.6f - 0.8f, xy[i * 2 + 1] / 4f * 1.6f - 0.8f);
+        return pts;
     }
 
     // 바깥 모양은 잉크색 테두리, 안쪽 모양은 fill 색

@@ -7,7 +7,7 @@ using UnityEngine.XR.ARFoundation;
 public class ARLightMatch : MonoBehaviour
 {
     public ARCameraManager cameraManager;
-    public float minIntensity = 0.6f;
+    public float minIntensity = 0.85f;   // 어두운 방에서도 면 색이 칙칙해지지 않게
     public float maxIntensity = 1.5f;
 
     Light targetLight;

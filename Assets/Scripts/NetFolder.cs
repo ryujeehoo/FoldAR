@@ -9,8 +9,10 @@ public class NetFolder : MonoBehaviour
 {
     public Material faceMaterial;
     public Material shadowMaterial;        // 책상 위 부드러운 그림자
-    public float faceSize = 0.1f;          // 전개도 한 칸의 실제 크기 (미터)
-    public float maxNetSize = 0.45f;       // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
+    public float faceSize = 0.13f;         // 전개도 한 칸의 실제 크기 (미터)
+    public float thickness = 0.0024f;      // 면 두께: 두꺼운 종이판처럼 보이게 (2.4mm)
+    public Material edgeMaterial;          // 면 옆면(종이 단면) 색. 없으면 크림색으로 만듦
+    public float maxNetSize = 0.585f;      // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
     public float foldTimePerFace = 0.45f;  // 면 하나가 접히는 시간
     public float maxFoldTime = 4.5f;       // 면이 많아도 전체 접기는 이 시간 안에
     public float gap = 0.03f;              // 면 사이 틈 (종이 조각처럼 보이게)
@@ -69,7 +71,7 @@ public class NetFolder : MonoBehaviour
         netRoot.SetParent(transform, false);
         if (shadow == null) shadow = SoftShadow.Create(transform, netRoot, shadowMaterial);
         shadow.SetTarget(netRoot);
-        rootBase = -ToLocal((min + max) * 0.5f) + Vector3.up * 0.003f;
+        rootBase = -ToLocal((min + max) * 0.5f) + Vector3.up * (0.003f + thickness * 0.5f);
         currentGap = gap;
 
         for (int i = 0; i < net.faces.Count; i++)
@@ -251,7 +253,7 @@ public class NetFolder : MonoBehaviour
         mesh.RecalculateNormals();
         sticker.AddComponent<MeshFilter>().mesh = mesh;
         Material mat = faceMaterial != null ? new Material(faceMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        mat.color = color;
+        Paint(mat, color);
         sticker.AddComponent<MeshRenderer>().material = mat;
     }
 
@@ -327,7 +329,7 @@ public class NetFolder : MonoBehaviour
     public int MarkOverlaps()
     {
         List<int> overlaps = FindOverlaps();
-        foreach (int i in overlaps) faceRenderers[i].material.color = overlapColor;
+        foreach (int i in overlaps) Paint(faceRenderers[i].material, overlapColor);
         return overlaps.Count;
     }
 
@@ -387,7 +389,7 @@ public class NetFolder : MonoBehaviour
         for (int i = 0; i < faceRenderers.Count; i++)
         {
             bool kept = System.Array.IndexOf(keep, i) >= 0;
-            faceRenderers[i].material.color = kept ? currentNet.faces[i].color : dimColor;
+            Paint(faceRenderers[i].material, kept ? currentNet.faces[i].color : dimColor);
         }
     }
 
@@ -445,7 +447,7 @@ public class NetFolder : MonoBehaviour
 
         if (folding)
         {
-            foreach (int i in FindOverlaps()) faceRenderers[i].material.color = overlapColor;
+            foreach (int i in FindOverlaps()) Paint(faceRenderers[i].material, overlapColor);
         }
         IsFolding = false;
         foldRoutine = null;
@@ -542,7 +544,7 @@ public class NetFolder : MonoBehaviour
 
     void ResetColors()
     {
-        for (int i = 0; i < faceRenderers.Count; i++) faceRenderers[i].material.color = currentNet.faces[i].color;
+        for (int i = 0; i < faceRenderers.Count; i++) Paint(faceRenderers[i].material, currentNet.faces[i].color);
     }
 
     void Clear()
@@ -573,33 +575,69 @@ public class NetFolder : MonoBehaviour
         faceMeshes.Add(filter.mesh);
 
         Material mat = faceMaterial != null ? new Material(faceMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        mat.color = f.color;
-        meshRenderer.material = mat;
+        Paint(mat, f.color);
+        meshRenderer.materials = new[] { mat, EdgeMaterial() };   // 0: 앞뒤 면, 1: 옆면(종이 단면)
         faceRenderers.Add(meshRenderer);
         return face;
     }
 
-    // 다각형 면 메시 (앞뒤 양면, 틈을 주기 위해 중심 쪽으로 살짝 축소)
+    // 면 색 칠하기: 자기 색으로 살짝 빛나게 해서 어두운 방에서도 그림자처럼 칙칙해지지 않음
+    static void Paint(Material mat, Color color)
+    {
+        mat.color = color;
+        mat.EnableKeyword("_EMISSION");
+        mat.SetColor("_EmissionColor", color * 0.25f);
+    }
+
+    Material EdgeMaterial()
+    {
+        if (edgeMaterial == null)
+        {
+            edgeMaterial = faceMaterial != null ? new Material(faceMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            Paint(edgeMaterial, new Color(1f, 0.97f, 0.9f));
+        }
+        return edgeMaterial;
+    }
+
+    // 다각형 면 메시: 두께 있는 판 (앞뒤 면 + 옆면 띠), 틈을 주기 위해 중심 쪽으로 살짝 축소
+    // 정점 순서: [0, n) 한쪽 면, [n, 2n) 반대쪽 면, [2n, 6n) 옆면 (모서리마다 4개, 모서리가 또렷하게 따로 둠)
     Mesh CreateFaceMesh(Vector2[] verts2D)
     {
         int n = verts2D.Length;
-        int[] triangles = new int[(n - 2) * 6];
+        int[] caps = new int[(n - 2) * 6];
         int t = 0;
         for (int i = 1; i < n - 1; i++)
         {
-            // 윗면
-            triangles[t++] = 0;
-            triangles[t++] = i + 1;
-            triangles[t++] = i;
-            // 아랫면
-            triangles[t++] = n;
-            triangles[t++] = n + i;
-            triangles[t++] = n + i + 1;
+            // 한쪽 면
+            caps[t++] = 0;
+            caps[t++] = i + 1;
+            caps[t++] = i;
+            // 반대쪽 면
+            caps[t++] = n;
+            caps[t++] = n + i;
+            caps[t++] = n + i + 1;
+        }
+
+        Vector3[] vertices = FaceVertices(verts2D, gap);
+        Vector3 center = ToLocal(Centroid(verts2D));
+        int[] sides = new int[n * 6];
+        for (int i = 0; i < n; i++)
+        {
+            int a = 2 * n + i * 4;
+            // 바깥을 보도록 감는 방향을 고름
+            Vector3 normal = Vector3.Cross(vertices[a + 1] - vertices[a], vertices[a + 2] - vertices[a]);
+            Vector3 outward = (vertices[a] + vertices[a + 1]) * 0.5f - center;
+            outward.y = 0f;
+            bool flip = Vector3.Dot(normal, outward) < 0f;
+            int[] quad = flip ? new[] { a, a + 2, a + 1, a, a + 3, a + 2 } : new[] { a, a + 1, a + 2, a, a + 2, a + 3 };
+            System.Array.Copy(quad, 0, sides, i * 6, 6);
         }
 
         Mesh mesh = new Mesh();
-        mesh.vertices = FaceVertices(verts2D, gap);
-        mesh.triangles = triangles;
+        mesh.vertices = vertices;
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(caps, 0);
+        mesh.SetTriangles(sides, 1);
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         return mesh;
@@ -609,12 +647,23 @@ public class NetFolder : MonoBehaviour
     {
         int n = verts2D.Length;
         Vector2 center = Centroid(verts2D);
-        Vector3[] vertices = new Vector3[n * 2];
+        Vector3[] vertices = new Vector3[n * 6];
+        Vector3[] ring = new Vector3[n];
+        for (int i = 0; i < n; i++) ring[i] = ToLocal(Vector2.Lerp(verts2D[i], center, g));
+
+        // 첫 번째 면 삼각형(0, 2, 1)이 위를 보면 그쪽을 위(+두께/2)로
+        float h = thickness * 0.5f;
+        if (n >= 3 && Vector3.Cross(ring[2] - ring[0], ring[1] - ring[0]).y < 0f) h = -h;
         for (int i = 0; i < n; i++)
         {
-            Vector2 v = Vector2.Lerp(verts2D[i], center, g);
-            vertices[i] = ToLocal(v);
-            vertices[i + n] = ToLocal(v);
+            vertices[i] = ring[i] + Vector3.up * h;
+            vertices[i + n] = ring[i] - Vector3.up * h;
+            int a = 2 * n + i * 4;
+            int j = (i + 1) % n;
+            vertices[a] = ring[i] + Vector3.up * h;
+            vertices[a + 1] = ring[j] + Vector3.up * h;
+            vertices[a + 2] = ring[j] - Vector3.up * h;
+            vertices[a + 3] = ring[i] - Vector3.up * h;
         }
         return vertices;
     }

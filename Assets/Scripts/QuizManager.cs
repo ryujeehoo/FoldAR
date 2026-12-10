@@ -257,6 +257,7 @@ public class QuizManager : MonoBehaviour
         UpdateStatus();
         ui.ShowFeedback(correct);
         Sfx.Play(correct ? "correct" : "wrong");
+        if (correct) Haptics.Tap(30);
 
         netFolder.Fold();
         yield return new WaitUntil(() => !netFolder.IsFolding);

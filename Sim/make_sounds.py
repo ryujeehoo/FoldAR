@@ -65,8 +65,20 @@ def main(out_dir):
         # 정답: 도-미-솔 띵동
         'correct': mix(tone(523, 0.35, 0.5, 'sine'), tone(659, 0.35, 0.5, 'sine'), tone(784, 0.6, 0.55, 'sine'),
                        offsets=[0.0, 0.09, 0.18]),
-        # 오답: 내려가는 뿅
-        'wrong': tone(420, 0.35, 0.45, 'tri', decay=0.3, slide=-200),
+        # 오답: 아이가 기죽지 않게 부드러운 "음?" (닌텐도 말랑말랑 두뇌학원 개발 인터뷰: 오답 소리를 덜 부정적으로 다듬음)
+        'wrong': mix(tone(392, 0.16, 0.28, 'sine', decay=0.14), tone(440, 0.26, 0.3, 'sine', decay=0.22),
+                     offsets=[0.0, 0.13]),
+        # 힌트: 반짝 두 음
+        'hint': mix(tone(988, 0.16, 0.3, 'sine', decay=0.12), tone(1319, 0.24, 0.3, 'sine', decay=0.18),
+                    offsets=[0.0, 0.08]),
+        # 조각이 딱 맞음: 나무 딸깍 + 퐁 (연속으로 맞추면 앱에서 음높이를 올림)
+        'snap': mix(tone(1600, 0.03, 0.35, 'tri', decay=0.015), tone(660, 0.16, 0.5, 'sine', decay=0.1, slide=180),
+                    offsets=[0.0, 0.01]),
+        # 단계 완성: 정답보다 길고 신나는 팡파르 (도-미-솔-도 + 화음)
+        'clear': mix(tone(523, 0.18, 0.4, 'square', decay=0.15), tone(659, 0.18, 0.4, 'square', decay=0.15),
+                     tone(784, 0.18, 0.4, 'square', decay=0.15), tone(1047, 0.7, 0.45, 'sine'),
+                     tone(784, 0.7, 0.3, 'sine'), tone(659, 0.7, 0.25, 'sine'),
+                     offsets=[0.0, 0.11, 0.22, 0.33, 0.33, 0.33]),
         # 별 반짝: 높은 음 빠르게 올라가기
         'star': mix(*[tone(f, 0.25, 0.3, 'sine', decay=0.15) for f in (1319, 1568, 1976, 2349)],
                     offsets=[0.0, 0.05, 0.1, 0.15]),

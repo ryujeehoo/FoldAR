@@ -13,11 +13,33 @@ public static class FoldARSelfTestRunner
     {
         EditorApplication.playModeStateChanged += state =>
         {
-            if (state != PlayModeStateChange.EnteredPlayMode || !EditorPrefs.HasKey(Key)) return;
-            FoldARSelfTest.resultPath = EditorPrefs.GetString(Key);
-            EditorPrefs.DeleteKey(Key);
-            new GameObject("SelfTest").AddComponent<FoldARSelfTest>();
+            if (state != PlayModeStateChange.EnteredPlayMode) return;
+            if (EditorPrefs.HasKey(Key))
+            {
+                FoldARSelfTest.resultPath = EditorPrefs.GetString(Key);
+                EditorPrefs.DeleteKey(Key);
+                new GameObject("SelfTest").AddComponent<FoldARSelfTest>();
+            }
+            else if (EditorPrefs.HasKey(ShotKey))
+            {
+                FoldARScreenshots.outDir = EditorPrefs.GetString(ShotKey);
+                EditorPrefs.DeleteKey(ShotKey);
+                new GameObject("Screenshots").AddComponent<FoldARScreenshots>();
+            }
         };
+    }
+
+    const string ShotKey = "FoldARScreenshotOut";
+
+    // 화면 캡처: -executeMethod FoldARSelfTestRunner.RunScreens -testOut 폴더 (-nographics 없이 실행해야 그려짐)
+    public static void RunScreens()
+    {
+        string output = "Screens";
+        string[] args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-testOut") output = args[i + 1];
+        EditorPrefs.SetString(ShotKey, System.IO.Path.GetFullPath(output));
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        EditorApplication.EnterPlaymode();
     }
 
     [MenuItem("FoldAR/Run Self Test")]

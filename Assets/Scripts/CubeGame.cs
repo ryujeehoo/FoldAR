@@ -89,7 +89,8 @@ public class CubeGame : MonoBehaviour
             ui.SetQuestion(level < maxLevel ? "다 맞췄어요!" : "큐브 박사 완성!");
             ui.SetDetail(hints > 0 ? $"{moves}번 만에 성공 (힌트 {hints}번)" : $"{moves}번 만에 성공");
             ui.ShowFeedback(true);
-            Sfx.Play("correct");
+            Sfx.Play("clear");
+            Haptics.Tap(40);
             Bounds b = new Bounds(puzzle.Root.position, Vector3.one * puzzle.cubieSize * 3f);
             StarBurst.Spawn(b.center + Vector3.up * b.extents.y, b.extents.x, puzzle.baseMaterial);
             ui.ShowCubePanel(level < maxLevel, unfolded);
@@ -107,7 +108,11 @@ public class CubeGame : MonoBehaviour
     {
         busy = true;
         ui.HideCubePanel();
+        // 펼친 전개도가 큐브와 같은 크기(한 변 = 조각 3개)가 되도록 잠깐 한 칸 크기를 맞춤
+        float keepSize = netFolder.faceSize;
+        netFolder.faceSize = puzzle.cubieSize * 3f;
         netFolder.Build(NetLibrary.StartCube());
+        netFolder.faceSize = keepSize;
         netFolder.AddCubeStickers(puzzle.ColorAt);
         netFolder.SetFolded();
         puzzle.SetVisible(false);

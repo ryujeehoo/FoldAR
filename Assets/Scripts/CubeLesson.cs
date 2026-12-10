@@ -188,7 +188,8 @@ public class CubeLesson : MonoBehaviour
                 Finish();
                 return;
             }
-            Sfx.Play("pop", 0.5f);
+            Sfx.Play("snap", 0.6f, 1f + 0.06f * step);   // 맞게 돌릴수록 음이 조금씩 올라감
+            Haptics.Tap(15);
             ui.SetDetail($"좋아요! {step + 1}번째 / 모두 {moves.Count}번");
             ShowStepArrow();
         }
@@ -223,7 +224,8 @@ public class CubeLesson : MonoBehaviour
         ui.SetQuestion(last ? "큐브 주문 박사!" : "잘했어요!");
         ui.SetDetail($"{lessons[index].title} 완성");
         ui.ShowFeedback(true);
-        Sfx.Play("correct");
+        Sfx.Play("clear");
+        Haptics.Tap(40);
         Bounds b = new Bounds(puzzle.Root.position, Vector3.one * puzzle.cubieSize * 3f);
         StarBurst.Spawn(b.center + Vector3.up * b.extents.y, b.extents.x, puzzle.baseMaterial);
         ui.ShowLessonPanel(true, last);

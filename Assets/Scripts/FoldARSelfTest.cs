@@ -22,10 +22,75 @@ public class FoldARSelfTest : MonoBehaviour
     {
         yield return CubeTests();
         yield return LessonTests();
-        TangramTests();
+        yield return TangramTests();
+        yield return NetTests();
         log.AppendLine(fails == 0 ? "ALL PASS" : $"{fails} FAILED");
         System.IO.File.WriteAllText(resultPath, log.ToString());
         UnityEditor.EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+
+    // 모든 전개도: 두께 있는 면으로 만들어지고, 다 접으면 책상 위(아래로 안 꺼짐)에 서는지
+    IEnumerator NetTests()
+    {
+        NetFolder f = new GameObject("TestNet").AddComponent<NetFolder>();
+        f.faceMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_Face.mat");
+        f.shadowMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_Shadow.mat");
+        List<NetDef> nets = new List<NetDef>();
+        nets.AddRange(NetLibrary.ShapeQuestions());
+        nets.AddRange(NetLibrary.ChallengeQuestions());
+        nets.AddRange(NetLibrary.CubeNets());
+        int ok = 0;
+        foreach (NetDef net in nets)
+        {
+            bool good = true;
+            try
+            {
+                f.Build(net);
+                f.Fold(20f);   // 빠르게 진짜로 접기 (오목한 입체는 접히면서 들어 올려짐)
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                good = false;
+            }
+            float wait = 0f;
+            while (good && f.IsFolding && wait < 5f) { wait += Time.deltaTime; yield return null; }
+            yield return null;
+            if (good)
+            {
+                foreach (MeshFilter mf in f.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (mf.sharedMesh == null || mf.GetComponent<MeshRenderer>() == null) continue;
+                    if (mf.name.StartsWith("Face") && (mf.sharedMesh.subMeshCount != 2 || mf.sharedMesh.vertexCount % 6 != 0)) good = false;
+                    // 상자(bounds)는 비스듬한 면에서 실제보다 커지므로 꼭짓점을 직접 잼
+                    float lowest = float.MaxValue;
+                    foreach (Vector3 v in mf.sharedMesh.vertices) lowest = Mathf.Min(lowest, mf.transform.TransformPoint(v).y);
+                    if (float.IsNaN(lowest) || lowest < f.transform.position.y - 0.002f)
+                    {
+                        good = false;
+                        log.AppendLine($"  {mf.name} 바닥 {(lowest - f.transform.position.y) * 1000f:0.0}mm");
+                    }
+                }
+            }
+            if (good) ok++;
+            else Check(false, $"전개도 {net.answer} ({net.faces.Count}면): 두께 면 + 다 접으면 책상 위");
+        }
+        Check(ok == nets.Count, $"전개도 {nets.Count}개 모두 두께 면으로 접힘, 책상 아래로 안 꺼짐");
+
+        // 큐브 펼쳐 보기: 전개도 한 칸 = 큐브 한 변(12cm)이면 접었을 때 크기가 큐브와 같음
+        f.faceSize = 0.12f;
+        f.Build(NetLibrary.StartCube());
+        f.SetFolded();
+        yield return null;
+        Bounds all = new Bounds();
+        bool first = true;
+        foreach (MeshRenderer r in f.GetComponentsInChildren<MeshRenderer>())
+        {
+            if (!r.name.StartsWith("Face")) continue;
+            if (first) { all = r.bounds; first = false; } else all.Encapsulate(r.bounds);
+        }
+        Check(Mathf.Abs(all.size.y - 0.12f) < 0.006f, $"큐브 펼쳐 보기: 접힌 크기 {all.size.y * 100f:0.0}cm = 큐브 12cm");
+        Destroy(f.gameObject);
     }
 
     CubePuzzle NewCube()
@@ -115,7 +180,7 @@ public class FoldARSelfTest : MonoBehaviour
         Destroy(cube.gameObject);
     }
 
-    void TangramTests()
+    IEnumerator TangramTests()
     {
         TangramPuzzle t = new GameObject("TestTangram").AddComponent<TangramPuzzle>();
         t.Build();
@@ -158,6 +223,17 @@ public class FoldARSelfTest : MonoBehaviour
             }
             Check(t.IsSolved, $"칠교 {li + 1}: 다 맞춤");
         }
+        // 다 맞추면 입체로 솟아오름: 바닥은 책상에 붙은 채 높이 riseHeight
+        yield return t.RiseUp();
+        bool risen = t.Risen;
+        foreach (TangramPuzzle.Piece p in t.Pieces)
+        {
+            if (!p.used) continue;
+            Bounds b = p.transform.GetComponent<MeshRenderer>().bounds;
+            float bottom = t.transform.InverseTransformPoint(b.min).y, top = t.transform.InverseTransformPoint(b.max).y;
+            risen &= Mathf.Abs(bottom) < 0.002f && Mathf.Abs(top - t.riseHeight) < 0.003f;
+        }
+        Check(risen, "칠교: 다 맞추면 바닥은 붙은 채 5cm 입체로 솟음");
         // 2.5cm 떨어지면 안 붙음
         t.StartLevel(0);
         TangramPuzzle.Piece q = null;
