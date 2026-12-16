@@ -9,9 +9,9 @@ public class TangramPuzzle : MonoBehaviour
 {
     public Material baseMaterial;
     public Material shadowMaterial;        // 반투명 재질 (실루엣용으로 복사해서 씀)
-    public float unit = 0.05f;             // 1칸 = 5cm (큰 정사각형 한 변 20cm)
+    public float unit = 0.03f;             // 1칸 = 3cm (그림 하나가 약 20cm, 조각과 함께 폰 화면 안에 들어오게)
     public float thickness = 0.006f;       // 조각 두께
-    public float snapDistance = 0.02f;     // 정답 자리에서 이만큼(미터) 안이면 딱 붙음
+    public float snapDistance = 0.04f;     // 정답 자리에서 이만큼(미터) 안이면 자석처럼 딱 붙음
     public Vector3 targetCenter = new Vector3(0f, 0f, 0.1f);   // 실루엣 위치 (카메라에서 먼 쪽)
 
     public enum Kind { Large, Medium, Small, Square, Para }
@@ -39,7 +39,8 @@ public class TangramPuzzle : MonoBehaviour
         new Color(0.97f, 0.6f, 0.72f),
         new Color(1f, 0.66f, 0.38f),
     };
-    static readonly Color silhouetteColor = new Color(0.45f, 0.47f, 0.53f, 0.55f);
+    static readonly Color silhouetteColor = new Color(0.55f, 0.57f, 0.64f, 0.8f);   // 책상 위에서도 잘 보이게 진하게
+    static readonly Color guideLineColor = new Color(0.25f, 0.27f, 0.36f, 0.95f);   // 조각 자리 테두리 (어디에 어떤 조각이 들어갈지)
 
     public struct Slot
     {
@@ -56,14 +57,14 @@ public class TangramPuzzle : MonoBehaviour
         public Level(string name, Slot[] slots) { this.name = name; this.slots = slots; }
     }
 
-    // Sim/tangram_puzzles.py 출력 (쉬운 것부터)
+    // 그림 맞추기 5개 (배 5조각, 집 6조각, 물고기·로켓·고양이 7조각, 쉬운 것부터). Sim/tangram_pictures.py로 겹침 없는지 검증한 좌표
     public static readonly Level[] levels =
     {
-        new Level("네모", new[] { new Slot(Kind.Medium, -0.3333f, 0.3333f, 1), new Slot(Kind.Small, 0.0000f, -0.6667f, 0), new Slot(Kind.Small, 0.6667f, 0.0000f, 2) }),
-        new Level("긴 네모", new[] { new Slot(Kind.Large, 0.0000f, -0.3333f, 0), new Slot(Kind.Medium, -1.3333f, 0.3333f, 1), new Slot(Kind.Small, 1.6667f, 0.0000f, 2), new Slot(Kind.Small, 1.0000f, 0.6667f, 4) }),
-        new Level("큰 세모", new[] { new Slot(Kind.Medium, 0.0000f, 0.4714f, 0), new Slot(Kind.Small, 1.8856f, -0.9428f, 3), new Slot(Kind.Square, 0.7071f, -0.7071f, 1), new Slot(Kind.Small, -0.4714f, -0.9428f, 5), new Slot(Kind.Para, -1.4142f, -0.7071f, 1) }),
-        new Level("큰 네모", new[] { new Slot(Kind.Large, 0.0000f, -1.3333f, 0), new Slot(Kind.Large, -1.3333f, 0.0000f, 6), new Slot(Kind.Medium, 1.3333f, 1.3333f, 7), new Slot(Kind.Small, 1.6667f, -1.0000f, 2), new Slot(Kind.Square, 1.0000f, 0.0000f, 0), new Slot(Kind.Small, 0.0000f, 0.6667f, 4), new Slot(Kind.Para, -0.5000f, 1.5000f, 0) }),
-        new Level("집", new[] { new Slot(Kind.Large, 0.4714f, -1.8856f, 5), new Slot(Kind.Large, -0.4714f, -0.9428f, 1), new Slot(Kind.Medium, 0.0000f, 1.8856f, 0), new Slot(Kind.Small, 1.8856f, 0.4714f, 3), new Slot(Kind.Square, 0.7071f, 0.7071f, 1), new Slot(Kind.Small, -0.4714f, 0.4714f, 5), new Slot(Kind.Para, -1.4142f, 0.7071f, 1) }),
+        new Level("배", new[] { new Slot(Kind.Large, -0.6667f, 1.0000f, 2), new Slot(Kind.Large, 0.0000f, -1.6667f, 4), new Slot(Kind.Medium, 0.6667f, -0.3333f, 3), new Slot(Kind.Small, -2.0000f, -2.6667f, 0), new Slot(Kind.Small, 2.0000f, -2.6667f, 0) }),
+        new Level("집", new[] { new Slot(Kind.Large, -0.2500f, 0.4167f, 0), new Slot(Kind.Large, -0.2500f, -1.5833f, 0), new Slot(Kind.Medium, -1.5833f, -0.9167f, 1), new Slot(Kind.Small, 0.7500f, -0.5833f, 4), new Slot(Kind.Small, 1.4167f, -1.2500f, 2), new Slot(Kind.Square, 1.2500f, 1.2500f, 0) }),
+        new Level("물고기", new[] { new Slot(Kind.Large, 0.0000f, 0.1667f, 0), new Slot(Kind.Large, 0.0000f, -1.1667f, 4), new Slot(Kind.Medium, -3.3333f, 0.1667f, 3), new Slot(Kind.Small, -3.0000f, -0.8333f, 4), new Slot(Kind.Small, -3.6667f, -1.5000f, 6), new Slot(Kind.Square, 3.0000f, 1.5000f, 0), new Slot(Kind.Para, -0.5000f, 2.0000f, 0) }),
+        new Level("로켓", new[] { new Slot(Kind.Large, -0.4714f, 0.2357f, 3), new Slot(Kind.Large, 0.4714f, 1.1785f, 7), new Slot(Kind.Medium, -0.0000f, 2.5927f, 0), new Slot(Kind.Small, -1.8856f, -0.2357f, 5), new Slot(Kind.Small, 1.8856f, -0.2357f, 3), new Slot(Kind.Square, -0.0000f, -1.4142f, 1), new Slot(Kind.Para, -0.7071f, -2.8284f, 1) }),
+        new Level("고양이", new[] { new Slot(Kind.Large, 0.0000f, -2.8333f, 0), new Slot(Kind.Large, -1.3333f, -1.5000f, 6), new Slot(Kind.Medium, -2.6667f, -2.8333f, 5), new Slot(Kind.Small, -2.6667f, 2.5000f, 6), new Slot(Kind.Small, -1.3333f, 2.5000f, 2), new Slot(Kind.Square, -2.0000f, 1.5000f, 0), new Slot(Kind.Para, 2.5000f, -3.0000f, 0) }),
     };
 
     public class Piece
@@ -91,7 +92,7 @@ public class TangramPuzzle : MonoBehaviour
     public Vector3 SlotPosition(int i) => ToLocal(level.slots[i].center);
     public System.Action onPiecePlaced;   // 조각 하나가 제자리에 붙었을 때
     public System.Action onNearMiss;      // 자리는 맞는데 각도만 다를 때 (격려 문구용)
-    public float nearDistance = 0.035f;
+    public float nearDistance = 0.06f;
 
     public int UsedCount { get; private set; }
     public int PlacedCount { get; private set; }
@@ -177,7 +178,7 @@ public class TangramPuzzle : MonoBehaviour
     // 조각 크기(꼭짓점까지 거리)만큼 띄워서 처음부터 서로 겹치지 않게 함
     void Scatter(List<Piece> used)
     {
-        const float gap = 0.015f, maxRowWidth = 0.62f;
+        const float gap = 0.012f, maxRowWidth = 0.50f;   // 7조각도 두 줄 안에 (큰 세모 2 + 중간 세모 / 나머지 4개)
         float top = float.MaxValue, far = float.MinValue;   // 실루엣의 카메라 쪽 끝, 먼 쪽 끝
         foreach (Slot s in level.slots)
         {
@@ -270,6 +271,35 @@ public class TangramPuzzle : MonoBehaviour
         obj.AddComponent<MeshRenderer>().sharedMaterial = mat;
         obj.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         silhouette = obj.transform;
+
+        // 조각마다 테두리 선: 그림 속 자리가 보여서 아이가 쉽게 맞출 수 있음
+        List<Vector3> lv = new List<Vector3>();
+        List<int> lt = new List<int>();
+        const float w = 0.0018f;
+        foreach (Slot s in level.slots)
+        {
+            Vector3[] pts = SlotVertices(s);
+            for (int i = 0; i < pts.Length; i++)
+            {
+                Vector3 a = pts[i], b = pts[(i + 1) % pts.Length];
+                Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized) * w;
+                int k = lv.Count;
+                lv.Add(a - side); lv.Add(a + side); lv.Add(b + side); lv.Add(b - side);
+                AddUpTriangle(lt, lv, k, k + 1, k + 2);
+                AddUpTriangle(lt, lv, k, k + 2, k + 3);
+            }
+        }
+        Mesh lineMesh = new Mesh();
+        lineMesh.SetVertices(lv);
+        lineMesh.SetTriangles(lt, 0);
+        lineMesh.RecalculateNormals();
+        GameObject lines = new GameObject("GuideLines");
+        lines.transform.SetParent(silhouette, false);
+        lines.transform.localPosition = Vector3.up * 0.0005f;
+        lines.AddComponent<MeshFilter>().sharedMesh = lineMesh;
+        MeshRenderer lr = lines.AddComponent<MeshRenderer>();
+        lr.sharedMaterial = MakeMaterial(shadowMaterial, guideLineColor);
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     // 조각 중심에서 가장 먼 꼭짓점까지 거리 (미터). 어느 각도로 돌려도 이 원 안에 들어감
@@ -344,7 +374,9 @@ public class TangramPuzzle : MonoBehaviour
             float distance = new Vector2(pos.x - target.x, pos.z - target.z).magnitude;
             if (distance < nearDistance) near = true;
             if (distance > snapDistance) continue;
-            if (!SameShape(p.kind, p.rot, s.rot)) continue;
+            // 각도가 한 칸(45도)까지 달라도 자석처럼 돌려서 붙여 줌 (아이가 정확히 안 맞춰도 됨)
+            if (!SameShape(p.kind, p.rot, s.rot) && !SameShape(p.kind, (p.rot + 1) % 8, s.rot) && !SameShape(p.kind, (p.rot + 7) % 8, s.rot)) continue;
+            p.rot = s.rot;
 
             slotTaken[i] = true;
             p.slot = i;

@@ -93,7 +93,7 @@ public static class FoldARBuilder
         NetFolder folder = board.AddComponent<NetFolder>();
         folder.faceMaterial = faceMat;
         folder.shadowMaterial = shadowMat;
-        folder.faceSize = 0.13f;   // 정육면체 한 변 13cm (10cm에서 1.3배, 책상 위에서 더 잘 보이게)
+        folder.faceSize = 0.11f;   // 정육면체 한 변 11cm (13cm는 폰 화면 밖으로 넘쳐서 줄임)
         board.AddComponent<ShapeTouchController>();
         CubePuzzle cube = board.AddComponent<CubePuzzle>();
         cube.baseMaterial = faceMat;
@@ -141,6 +141,15 @@ public static class FoldARBuilder
         // 스크립트 기본값이 바뀌어도 반영되도록 매번 씬을 새로 만듦
         BuildScene();
         PlayerSettings.productName = "입체파 키드";
+        // 앱 아이콘: 웃는 큐브 (그림/4_아이콘.png를 1024로 줄여 넣음)
+        TextureImporter iconImporter = AssetImporter.GetAtPath("Assets/Icons/AppIcon.png") as TextureImporter;
+        if (iconImporter != null && iconImporter.textureCompression != TextureImporterCompression.Uncompressed)
+        {
+            iconImporter.textureCompression = TextureImporterCompression.Uncompressed;   // 아이콘은 압축하면 선이 뭉개짐
+            iconImporter.SaveAndReimport();
+        }
+        Texture2D icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icons/AppIcon.png");
+        if (icon != null) PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
         Directory.CreateDirectory("Builds");
         var options = new BuildPlayerOptions
         {

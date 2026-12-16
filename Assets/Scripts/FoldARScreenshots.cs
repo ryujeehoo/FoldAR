@@ -118,6 +118,9 @@ public class FoldARScreenshots : MonoBehaviour
         ui.SetDetail("거의 다 왔어요! 톡 눌러서 돌려 봐요");
         ui.ShowTangramPanel(false, false);
         yield return Shot("6_tangram");
+        canvas.enabled = false;   // 발표 자료용: UI 없이 칠교만
+        yield return Shot("6b_tangram_clean");
+        canvas.enabled = true;
 
         // 7. 칠교 완성
         for (int i = 3; i < tan.Current.slots.Length; i++) PlaceSlot(tan, i);
@@ -127,6 +130,9 @@ public class FoldARScreenshots : MonoBehaviour
         ui.ShowTangramPanel(true, false);
         yield return tan.RiseUp();
         yield return Shot("7_tangram_done");
+        canvas.enabled = false;
+        yield return Shot("7b_tangram_clean");
+        canvas.enabled = true;
 
         UnityEditor.EditorApplication.Exit(0);
     }

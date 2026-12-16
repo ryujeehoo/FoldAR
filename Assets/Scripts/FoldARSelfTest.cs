@@ -163,20 +163,37 @@ public class FoldARSelfTest : MonoBehaviour
         foreach (Vector3Int m in CubeLesson.Parse(moves)) yield return cube.Turn(m.x, m.y, m.z, 0.01f, false);
     }
 
-    // 모든 배우기 단계: 반대로 섞으면 안 맞춰지고, 동작대로 돌리면 맞춰짐
+    // 큐브 맞추기: 8단계 전체를 거꾸로 섞은 큐브에서, 단계마다 따라 하면 그 단계 목표(십자가, 첫 층 ...)가 생기고
+    // 다음 단계 목표는 아직 안 된 상태여야 함. 마지막엔 다 맞춰짐
     IEnumerator LessonTests()
     {
         CubePuzzle cube = NewCube();
+        cube.Build();
+        foreach (Vector3Int m in CubeLesson.ScrambleMoves()) yield return cube.Turn(m.x, m.y, m.z, 0.01f, false);
+        Check(!cube.IsSolved(), "큐브 맞추기: 섞인 상태로 시작");
+        Check(!cube.FaceletsSolved(CubeLesson.lessons[0].goal), "큐브 맞추기: 처음엔 흰 십자가가 없음");
         for (int i = 0; i < CubeLesson.lessons.Length; i++)
         {
-            List<Vector3Int> moves = CubeLesson.Parse(CubeLesson.lessons[i].moves);
-            Check(moves.Count == CubeLesson.lessons[i].moves.Split(' ').Length, $"배우기 {i + 1}: 기호 모두 읽힘");
-            cube.Build();
-            for (int k = moves.Count - 1; k >= 0; k--) yield return cube.Turn(moves[k].x, moves[k].y, -moves[k].z, 0.01f, false);
-            Check(!cube.IsSolved(), $"배우기 {i + 1}: 섞인 상태로 시작");
+            CubeLesson.Lesson lesson = CubeLesson.lessons[i];
+            List<Vector3Int> moves = CubeLesson.Parse(lesson.moves);
+            Check(moves.Count == lesson.moves.Split(' ').Length, $"맞추기 {i + 1}: 기호 모두 읽힘");
             foreach (Vector3Int m in moves) yield return cube.Turn(m.x, m.y, m.z, 0.01f, true);
-            Check(cube.IsSolved(), $"배우기 {i + 1}: 따라 하면 다 맞춰짐");
+            Check(cube.FaceletsSolved(lesson.goal), $"맞추기 {i + 1}: {lesson.done}");
+            if (i + 1 < CubeLesson.lessons.Length)
+                Check(!cube.FaceletsSolved(CubeLesson.lessons[i + 1].goal), $"맞추기 {i + 1}: 다음 단계는 아직");
         }
+        Check(cube.IsSolved(), "큐브 맞추기: 8단계 뒤 모든 면 완성");
+        // 단계 그림 8장이 만들어지는지 (그림은 Builds/stage_art에 저장해서 눈으로 확인)
+        string artDir = System.IO.Path.Combine(Application.dataPath, "../Builds/stage_art");
+        System.IO.Directory.CreateDirectory(artDir);
+        bool art = true;
+        for (int i = 0; i < CubeLesson.lessons.Length; i++)
+        {
+            Sprite sp = CubeStageArt.Make("test" + i, CubeLesson.lessons[i].goal, CubeLesson.lessons[i].whiteUp);
+            art &= sp != null;
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(artDir, $"stage{i + 1}.png"), sp.texture.EncodeToPNG());
+        }
+        Check(art, "큐브 맞추기: 단계 그림 8장");
         Destroy(cube.gameObject);
     }
 
@@ -199,15 +216,15 @@ public class FoldARSelfTest : MonoBehaviour
                     if (Vector3.Distance(used[a].transform.localPosition, used[b].transform.localPosition) < 0.06f) apart = false;
             Check(apart, $"칠교 {li + 1}: 처음 조각들이 떨어져 있음");
 
-            // 각도만 틀리게 정답 자리에 놓으면 안 붙고 "거의" 알림
+            // 각도가 90도 틀리게 정답 자리에 놓으면 안 붙고 "거의" 알림 (45도까지는 자석이 돌려서 붙여 줌)
             bool near = false;
             t.onNearMiss = () => near = true;
             TangramPuzzle.Piece first = used[0];
             int slot0 = System.Array.FindIndex(level.slots, s => s.kind == first.kind);
-            first.rot = (level.slots[slot0].rot + 1) % 8;
+            first.rot = (level.slots[slot0].rot + 2) % 8;
             first.transform.localRotation = Quaternion.Euler(0f, -45f * first.rot, 0f);
             first.transform.localPosition = t.SlotPosition(slot0);
-            Check(!t.TrySnap(first, true) && near, $"칠교 {li + 1}: 각도가 틀리면 안 붙고 격려 문구");
+            Check(!t.TrySnap(first, true) && near, $"칠교 {li + 1}: 각도가 많이 틀리면 안 붙고 격려 문구");
 
             // 같은 종류는 뒤에서부터 자리에 넣음 (같은 모양 조각 바꿔 놓기 확인), 대칭 각도로 넣음
             for (int si = level.slots.Length - 1; si >= 0; si--)
@@ -216,6 +233,7 @@ public class FoldARSelfTest : MonoBehaviour
                 TangramPuzzle.Piece p = null;
                 for (int k = used.Count - 1; k >= 0; k--) if (!used[k].placed && used[k].kind == s.kind) { p = used[k]; break; }
                 int sym = s.kind == TangramPuzzle.Kind.Square ? 2 : s.kind == TangramPuzzle.Kind.Para ? 4 : 0;
+                if (si % 2 == 1) sym += 1;   // 홀수 자리는 45도 어긋나게: 자석이 돌려서 붙여야 함
                 p.rot = (s.rot + sym) % 8;
                 p.transform.localRotation = Quaternion.Euler(0f, -45f * p.rot, 0f);
                 p.transform.localPosition = t.SlotPosition(si) + new Vector3(0.012f, 0f, -0.01f);   // 1.6cm 어긋남
@@ -234,15 +252,15 @@ public class FoldARSelfTest : MonoBehaviour
             risen &= Mathf.Abs(bottom) < 0.002f && Mathf.Abs(top - t.riseHeight) < 0.003f;
         }
         Check(risen, "칠교: 다 맞추면 바닥은 붙은 채 5cm 입체로 솟음");
-        // 2.5cm 떨어지면 안 붙음
+        // 5cm 떨어지면 안 붙음
         t.StartLevel(0);
         TangramPuzzle.Piece q = null;
         foreach (TangramPuzzle.Piece p in t.Pieces) if (p.used) { q = p; break; }
         int qs = System.Array.FindIndex(t.Current.slots, s => s.kind == q.kind);
         q.rot = t.Current.slots[qs].rot;
         q.transform.localRotation = Quaternion.Euler(0f, -45f * q.rot, 0f);
-        q.transform.localPosition = t.SlotPosition(qs) + new Vector3(0.025f, 0f, 0f);
-        Check(!t.TrySnap(q), "칠교: 2.5cm 떨어지면 안 붙음");
+        q.transform.localPosition = t.SlotPosition(qs) + new Vector3(0.05f, 0f, 0f);
+        Check(!t.TrySnap(q), "칠교: 5cm 떨어지면 안 붙음");
         Destroy(t.gameObject);
     }
 }

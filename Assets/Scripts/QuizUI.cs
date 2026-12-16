@@ -87,6 +87,20 @@ public class QuizUI : MonoBehaviour
     }
 
     // icon: 안내 문구 왼쪽에 붙는 아이콘 (없으면 null)
+    GameObject stagePanel;
+    Image stageImage;
+    Text stageText;
+
+    // 큐브 맞추기 단계 그림 보이기 (sprite가 null이면 숨김)
+    public void ShowStagePicture(Sprite sprite, string text = "")
+    {
+        if (stagePanel == null) return;
+        stagePanel.SetActive(sprite != null);
+        if (sprite == null) return;
+        stageImage.sprite = sprite;
+        stageText.text = text;
+    }
+
     public void SetGuide(string text, Icons.Kind? icon = null)
     {
         guideText.text = text;
@@ -241,7 +255,7 @@ public class QuizUI : MonoBehaviour
     public void ShowLessonPanel(bool finished, bool last = false)
     {
         lessonNextButton.SetActive(finished);
-        lessonNextLabel.text = last ? "처음 단계로" : "다음 단계";
+        lessonNextLabel.text = last ? "다시 섞어서 도전" : "다음 단계";
         lessonPanel.SetActive(true);
     }
 
@@ -307,8 +321,19 @@ public class QuizUI : MonoBehaviour
         feedbackIcon.preserveAspect = true;
         feedbackIcon.gameObject.SetActive(false);
 
-        // 안내 문구 (책상 찾음, 큐브 누르기 등)
-        Transform guide = MakeCard("Guide", root, new Vector2(0.06f, 0.56f), new Vector2(0.94f, 0.635f));
+        // 큐브 맞추기 단계 그림 (질문 카드 아래 오른쪽): 이번 단계 목표 + 한 줄 설명
+        Transform stage = MakeCard("StagePicture", root, new Vector2(0.58f, 0.6f), new Vector2(0.97f, 0.8f));
+        stagePanel = stage.parent.gameObject;
+        Text stageLabel = MakeText("Label", stage, SizeS, TextAnchor.MiddleCenter, new Vector2(0f, 0.84f), new Vector2(1f, 0.99f));
+        stageLabel.text = "이번 목표";
+        stageLabel.color = new Color(0.88f, 0.47f, 0.35f);
+        stageImage = MakeIcon("Image", stage, Icons.Kind.CubeBuddy, new Vector2(0.08f, 0.22f), new Vector2(0.92f, 0.85f));
+        stageImage.preserveAspect = true;
+        stageText = MakeText("Text", stage, SizeS - 6, TextAnchor.MiddleCenter, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.22f));
+        stagePanel.SetActive(false);
+
+        // 안내 문구 (책상 찾음, 큐브 누르기 등): 화면 가운데를 가리지 않게 아래 버튼 바로 위에 얇게
+        Transform guide = MakeCard("Guide", root, new Vector2(0.08f, 0.235f), new Vector2(0.92f, 0.29f));
         guideCard = guide.parent.gameObject;
         guideText = MakeText("Text", guide, SizeM, TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
         guideIcon = MakeIcon("Icon", guide, Icons.Kind.Star, new Vector2(0.03f, 0.1f), new Vector2(0.17f, 0.9f));
@@ -373,8 +398,8 @@ public class QuizUI : MonoBehaviour
 
         // 큐브 배우기 버튼
         lessonPanel = MakeArea("Lesson", root, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.205f));
-        MakeButton("Replay", lessonPanel.transform, "다시 보기", SizeM, candy[2], new Vector2(0f, 0.53f), new Vector2(0.49f, 1f), () => onLessonReplay?.Invoke(), Icons.Kind.Replay);
-        MakeButton("Hint", lessonPanel.transform, "힌트", SizeM, candy[0], new Vector2(0.51f, 0.53f), new Vector2(1f, 1f), () => onLessonHint?.Invoke(), Icons.Kind.Bulb);
+        // 큐브 맞추기는 앱이 보여 주는 가이드라 힌트 없이 "다시 보기"만
+        MakeButton("Replay", lessonPanel.transform, "이 단계 다시 보기", SizeM, candy[2], new Vector2(0f, 0.53f), new Vector2(1f, 1f), () => onLessonReplay?.Invoke(), Icons.Kind.Replay);
         Button lessonNext = MakeButton("NextLesson", lessonPanel.transform, "다음 단계", SizeL, nextColor, new Vector2(0f, 0f), new Vector2(1f, 0.47f), () => onLessonNext?.Invoke());
         lessonNextButton = lessonNext.gameObject;
         lessonNextLabel = lessonNext.GetComponentInChildren<Text>();
@@ -450,9 +475,9 @@ public class QuizUI : MonoBehaviour
         Text more = MakeText("More", panel, SizeS, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.235f), new Vector2(0.95f, 0.27f));
         more.text = "다른 놀이";
         more.color = subInk;
-        MakeModeCard("LessonStart", panel, "큐브 배우기", Icons.Kind.Bulb, candy[0], 0, () => onLessonStart?.Invoke());
-        MakeModeCard("CubeStart", panel, "큐브 놀이", Icons.Kind.CubeBuddy, candy[1], 1, () => onCubeStart?.Invoke());
-        MakeModeCard("TangramStart", panel, "칠교 놀이", Icons.Kind.Tangram, candy[2], 2, () => onTangramStart?.Invoke());
+        // 큐브 배우기와 큐브 놀이는 "큐브 맞추기" 하나로 합침 (초급 해법 8단계를 앱이 보여 주며 모든 면 완성)
+        MakeModeCard("LessonStart", panel, "큐브 맞추기", Icons.Kind.CubeBuddy, candy[1], 0, () => onLessonStart?.Invoke());
+        MakeModeCard("TangramStart", panel, "칠교 놀이", Icons.Kind.Tangram, candy[2], 1, () => onTangramStart?.Invoke());
 
         Text hint = MakeText("Hint", panel, SizeS, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.02f), new Vector2(0.95f, 0.06f));
         hint.text = "책상 앞에 앉아서 시작해요";
@@ -462,8 +487,8 @@ public class QuizUI : MonoBehaviour
     // 인트로 아래 놀이 카드: 위에 아이콘, 아래 이름 (세 장을 한 줄로)
     void MakeModeCard(string name, Transform parent, string label, Icons.Kind icon, Color color, int column, System.Action onClick)
     {
-        float left = 0.06f + column * 0.3f;
-        Button button = MakeButton(name, parent, "", SizeS, color, new Vector2(left, 0.075f), new Vector2(left + 0.28f, 0.225f), () =>
+        float left = 0.08f + column * 0.43f;
+        Button button = MakeButton(name, parent, "", SizeS, color, new Vector2(left, 0.075f), new Vector2(left + 0.41f, 0.225f), () =>
         {
             introPanel.SetActive(false);
             onClick();

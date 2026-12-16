@@ -27,8 +27,35 @@ public class CubePuzzle : MonoBehaviour
     class Sticker
     {
         public Transform cubie;
-        public Vector3 localNormal;   // 조각 기준 바깥 방향
+        public Vector3 localNormal;   // 조각 기준 바깥 방향 (= 다 맞춘 상태에서의 방향)
         public Color color;
+        public Vector3Int homeCell;   // 다 맞춘 상태에서 이 조각이 있는 칸
+        public MeshRenderer renderer;
+        public Material colorMaterial;
+    }
+
+    // 다 맞춘 큐브에서 이 방향 면의 색 (단계 그림용)
+    public static Color FaceColor(Vector3Int normal)
+    {
+        int f = System.Array.IndexOf(faceNormals, (Vector3)normal);
+        return f >= 0 ? faceColors[f] : bodyColor;
+    }
+
+    static readonly Color focusGrey = new Color(0.62f, 0.64f, 0.68f);
+    Material greyMaterial;
+
+    // 가이드: 이번 단계에서 맞출 조각만 색을 보이고 나머지는 회색 (가운데 조각은 늘 색, 방향 잡기용)
+    // show(다 맞춘 상태의 칸, 다 맞춘 상태의 스티커 방향). null이면 모두 색
+    public void SetFocus(System.Func<Vector3Int, Vector3Int, bool> show)
+    {
+        if (greyMaterial == null) greyMaterial = MakeMaterial(focusGrey);
+        foreach (Sticker s in stickers)
+        {
+            Vector3Int n = new Vector3Int(Mathf.RoundToInt(s.localNormal.x), Mathf.RoundToInt(s.localNormal.y), Mathf.RoundToInt(s.localNormal.z));
+            bool center = Mathf.Abs(s.homeCell.x) + Mathf.Abs(s.homeCell.y) + Mathf.Abs(s.homeCell.z) == 1;
+            bool on = show == null || center || show(s.homeCell, n);
+            s.renderer.sharedMaterial = on ? s.colorMaterial : greyMaterial;
+        }
     }
 
     Transform cubeRoot;
@@ -80,6 +107,7 @@ public class CubePuzzle : MonoBehaviour
         stickers.Clear();
         foreach (Material m in materials) Destroy(m);
         materials.Clear();
+        greyMaterial = null;
 
         cubeRoot = new GameObject("Cube3x3").transform;
         cubeRoot.SetParent(transform, false);
@@ -116,12 +144,24 @@ public class CubePuzzle : MonoBehaviour
                         quad.transform.localPosition = faceNormals[f] * 0.505f;
                         quad.transform.localRotation = Quaternion.LookRotation(-faceNormals[f]);
                         quad.transform.localScale = Vector3.one * 0.84f;
-                        quad.GetComponent<MeshRenderer>().sharedMaterial = faceMats[f];
-                        stickers.Add(new Sticker { cubie = cubie.transform, localNormal = faceNormals[f], color = faceColors[f] });
+                        MeshRenderer qr = quad.GetComponent<MeshRenderer>();
+                        qr.sharedMaterial = faceMats[f];
+                        stickers.Add(new Sticker { cubie = cubie.transform, localNormal = faceNormals[f], color = faceColors[f],
+                            homeCell = new Vector3Int(x, y, z), renderer = qr, colorMaterial = faceMats[f] });
                     }
                 }
             }
         }
+    }
+
+    // 주황 화살표: 반투명 (큐브가 가려지지 않게). 반투명 재질(shadowMaterial)을 복사해서 씀
+    Material MakeArrowMaterial()
+    {
+        if (shadowMaterial == null) return MakeMaterial(hintColor);
+        Material m = new Material(shadowMaterial);
+        m.color = new Color(hintColor.r, hintColor.g, hintColor.b, 0.45f);
+        materials.Add(m);
+        return m;
     }
 
     Material MakeMaterial(Color color)
@@ -204,7 +244,7 @@ public class CubePuzzle : MonoBehaviour
         arrow.transform.SetParent(cubeRoot, false);
         Mesh arrowMesh = MakeArrowMesh(axisVector, layer * cubieSize, sign);
         arrow.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
-        Material arrowMat = MakeMaterial(hintColor);
+        Material arrowMat = MakeArrowMaterial();
         arrow.AddComponent<MeshRenderer>().sharedMaterial = arrowMat;
 
         Transform pivot = new GameObject("HintPivot").transform;
@@ -257,7 +297,7 @@ public class CubePuzzle : MonoBehaviour
         arrowObject = new GameObject("StepArrow");
         arrowObject.transform.SetParent(cubeRoot, false);
         arrowObject.AddComponent<MeshFilter>().sharedMesh = MakeArrowMesh(axisVector, layer * cubieSize, sign);
-        arrowObject.AddComponent<MeshRenderer>().sharedMaterial = MakeMaterial(hintColor);
+        arrowObject.AddComponent<MeshRenderer>().sharedMaterial = MakeArrowMaterial();
     }
 
     public void HideArrow()
@@ -356,6 +396,21 @@ public class CubePuzzle : MonoBehaviour
             {
                 faceColor[key] = s.color;
             }
+        }
+        return true;
+    }
+
+    // 조건에 맞는 칸의 스티커가 모두 제자리 색인지 (큐브 맞추기 단계 확인용)
+    // pred(칸, 스티커가 향한 방향): 예) 아랫줄 = 칸.y == -1
+    public bool FaceletsSolved(System.Func<Vector3Int, Vector3Int, bool> pred)
+    {
+        foreach (Sticker s in stickers)
+        {
+            Vector3 n = s.cubie.localRotation * s.localNormal;
+            Vector3Int normal = new Vector3Int(Mathf.RoundToInt(n.x), Mathf.RoundToInt(n.y), Mathf.RoundToInt(n.z));
+            if (!pred(CellOf(s.cubie), normal)) continue;
+            int f = System.Array.IndexOf(faceNormals, (Vector3)normal);
+            if (s.color != faceColors[f]) return false;
         }
         return true;
     }

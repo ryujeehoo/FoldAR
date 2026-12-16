@@ -10,6 +10,21 @@ public class ShapeTouchController : MonoBehaviour
 
     bool dragging;
     Vector2 lastMousePos;
+    NetFolder folder;
+
+    void Awake() { folder = GetComponent<NetFolder>(); }
+
+    // 접힌 도형의 가운데를 축으로 돌림 (판 원점으로 돌리면 도형이 옆으로 빙 돌아감)
+    void Spin(float degrees)
+    {
+        Vector3 pivot = transform.position;
+        if (folder != null)
+        {
+            Vector3 c = folder.WorldBounds().center;
+            pivot = new Vector3(c.x, transform.position.y, c.z);
+        }
+        transform.RotateAround(pivot, Vector3.up, degrees);
+    }
 
     void Update()
     {
@@ -23,7 +38,7 @@ public class ShapeTouchController : MonoBehaviour
             if (touch.phase == TouchPhase.Moved && dragging)
             {
                 // x축 터치 이동량에 비례하여 y축 방향으로 회전
-                transform.Rotate(Vector3.up, touch.deltaPosition.x * -1.0f * rotSpeed, Space.World);
+                Spin(touch.deltaPosition.x * -1.0f * rotSpeed);
             }
         }
         else if (Input.touchCount == 2)
@@ -57,7 +72,7 @@ public class ShapeTouchController : MonoBehaviour
         if (Input.GetMouseButton(0) && dragging)
         {
             Vector2 mousePos = Input.mousePosition;
-            transform.Rotate(Vector3.up, (mousePos.x - lastMousePos.x) * -1.0f * rotSpeed, Space.World);
+            Spin((mousePos.x - lastMousePos.x) * -1.0f * rotSpeed);
             lastMousePos = mousePos;
         }
         if (Input.mouseScrollDelta.y != 0) Zoom(Input.mouseScrollDelta.y * 0.1f);

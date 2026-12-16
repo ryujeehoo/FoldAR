@@ -69,6 +69,7 @@ public class NetPlacer : MonoBehaviour
             if (quizManager.WaitingStart && TouchBegan(out Vector2 tap) && !QuizUI.IsOverUI(tap) && netFolder.HitTest(tap, Camera.main))
             {
                 quizManager.BeginGame();
+                ui.ShowReplaceButton(false);   // 게임을 시작하면 다시 놓기는 숨김 (잘못 눌러 판이 옮겨지지 않게)
             }
             return;
         }
@@ -85,6 +86,7 @@ public class NetPlacer : MonoBehaviour
     void StartScanning()
     {
         isPlacing = true;
+        SetPlanesVisible(true);
         scanTime = 0f;
         ui.ShowScanGuide(true);
     }
@@ -92,6 +94,7 @@ public class NetPlacer : MonoBehaviour
     public void StartPlacing()
     {
         isPlacing = true;
+        SetPlanesVisible(true);
         if (boardTouch != null) boardTouch.enabled = false;
         if (cubeTouch != null) cubeTouch.enabled = false;
         if (tangramTouch != null) tangramTouch.enabled = false;
@@ -114,7 +117,9 @@ public class NetPlacer : MonoBehaviour
         indicator.SetActive(false);
         ui.SetGuide("");
         ui.ShowScanGuide(false);
-        ui.ShowReplaceButton(true);
+        SetPlanesVisible(false);   // 놓은 뒤에는 책상 인식 판(하얀 면)을 숨겨 화면을 깨끗하게
+        // 다시 놓기는 전개도 퀴즈의 시작 큐브를 누르기 전까지만 보여 줌. 큐브, 칠교는 바로 시작하므로 숨김
+        ui.ShowReplaceButton(!cubeMode && !tangramMode);
         if (cubeMode)
         {
             // 큐브 놀이: 줄 돌리기 조작을 켜고, 전개도판 회전 조작은 끔
@@ -135,6 +140,14 @@ public class NetPlacer : MonoBehaviour
             if (boardTouch != null) boardTouch.enabled = true;
             quizManager.OnPlaced();
         }
+    }
+
+    // 평면 찾기와 하얀 평면 표시를 함께 켜고 끔
+    void SetPlanesVisible(bool visible)
+    {
+        if (planeManager == null) return;
+        planeManager.enabled = visible;
+        foreach (ARPlane plane in planeManager.trackables) plane.gameObject.SetActive(visible);
     }
 
     void DetectGround()

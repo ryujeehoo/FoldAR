@@ -9,10 +9,10 @@ public class NetFolder : MonoBehaviour
 {
     public Material faceMaterial;
     public Material shadowMaterial;        // 책상 위 부드러운 그림자
-    public float faceSize = 0.13f;         // 전개도 한 칸의 실제 크기 (미터)
+    public float faceSize = 0.11f;         // 전개도 한 칸의 실제 크기 (미터)
     public float thickness = 0.0024f;      // 면 두께: 두꺼운 종이판처럼 보이게 (2.4mm)
     public Material edgeMaterial;          // 면 옆면(종이 단면) 색. 없으면 크림색으로 만듦
-    public float maxNetSize = 0.585f;      // 펼친 전개도가 책상 위에 들어가도록 최대 크기 제한 (미터)
+    public float maxNetSize = 0.45f;       // 펼친 전개도가 폰 화면에 들어가도록 최대 크기 제한 (미터)
     public float foldTimePerFace = 0.45f;  // 면 하나가 접히는 시간
     public float maxFoldTime = 4.5f;       // 면이 많아도 전체 접기는 이 시간 안에
     public float gap = 0.03f;              // 면 사이 틈 (종이 조각처럼 보이게)
@@ -535,7 +535,7 @@ public class NetFolder : MonoBehaviour
         return centers;
     }
 
-    Bounds WorldBounds()
+    public Bounds WorldBounds()
     {
         Bounds b = faceRenderers[0].bounds;
         foreach (Renderer r in faceRenderers) b.Encapsulate(r.bounds);

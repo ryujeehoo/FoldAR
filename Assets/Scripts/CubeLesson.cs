@@ -2,9 +2,10 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// 큐브 배우기: 큐브 맞추는 손동작을 10단계로 나눠 천천히 보여 주고 따라 하게 함
-// 단계마다 다 맞춘 큐브에서 시작 -> 그 단계 동작의 반대로 섞음 -> 앱이 천천히 보여 줌 -> 아이가 화살표를 따라 돌림
-// 그래서 어느 단계든 끝나면 항상 다 맞춘 큐브가 됨
+// 큐브 맞추기 가이드: 섞인 큐브를 초급 해법 순서 8단계로 앱이 직접 맞춰 보여 줌
+// 앱이 8단계 정답 순서를 먼저 정하고, 다 맞춘 큐브에서 그 전체를 거꾸로 돌려 섞음
+// 그래서 1단계 뒤에는 진짜 흰 십자가, 3단계 뒤에는 진짜 1층이 생기고, 8단계 뒤에는 다 맞춰짐
+// 단계마다: 앱이 천천히 보여 줌 -> 되돌림 -> 아이가 주황 화살표를 따라 돌림
 public class CubeLesson : MonoBehaviour
 {
     public CubePuzzle puzzle;
@@ -14,25 +15,44 @@ public class CubeLesson : MonoBehaviour
 
     public class Lesson
     {
-        public string title, tip, moves;
-        public Lesson(string title, string tip, string moves) { this.title = title; this.tip = tip; this.moves = moves; }
+        public string title, tip, done, moves;
+        public bool whiteUp;   // 흰 면 단계는 큐브를 뒤집어 흰 면이 위로 보이게
+        public System.Func<Vector3Int, Vector3Int, bool> goal;   // 이 단계가 끝나면 제자리 색이어야 하는 칸
+        public Lesson(string title, string tip, string done, string moves, bool whiteUp, System.Func<Vector3Int, Vector3Int, bool> goal)
+        { this.title = title; this.tip = tip; this.done = done; this.moves = moves; this.whiteUp = whiteUp; this.goal = goal; }
     }
 
-    // 쉬운 것부터. moves는 큐브 기호 (R = 오른쪽 줄, U = 윗줄, F = 앞면, ' = 반대로)
-    // 4단계부터는 실제 큐브 맞추기(층 쌓기 방법)에 쓰는 동작들
+    // 실제 큐브 맞추기 순서. moves는 큐브 기호 (R = 오른쪽 줄, U = 윗줄, F = 앞면, ' = 반대로)
+    // 흰 면 = 아래(y = -1), 노란 면 = 위(y = 1). 뒤 단계의 동작은 앞 단계에서 맞춘 칸을 건드리지 않음 (Sim/cubesim으로 확인)
     public static readonly Lesson[] lessons =
     {
-        new Lesson("윗줄 돌리기", "윗줄만 옆으로 돌려요", "U"),
-        new Lesson("오른쪽 줄 돌리기", "오른쪽 줄을 위로 올려요", "R"),
-        new Lesson("두 번 돌리기", "순서대로 두 번 돌려요", "R U"),
-        new Lesson("앞면 반 바퀴", "같은 쪽으로 두 번! 십자가 만들 때 써요", "F F"),
-        new Lesson("오른손 주문", "올리고, 밀고, 내리고, 당기고! 모서리를 넣어요", "R U R' U'"),
-        new Lesson("왼손 주문", "왼손으로도 해 봐요", "L' U' L U"),
-        new Lesson("가운데 줄 오른쪽", "윗줄 조각을 가운데 오른쪽으로 보내요", "U R U' R' U' F' U F"),
-        new Lesson("가운데 줄 왼쪽", "이번엔 왼쪽으로 보내요", "U' L' U L U F U' F'"),
-        new Lesson("노란 십자가", "앞, 오른손 주문, 앞 반대로!", "F R U R' U' F'"),
-        new Lesson("노란 면 완성", "작은 물고기 주문이에요", "R U R' U R U U R'"),
+        new Lesson("십자 맞추기", "흰 면에 십자 모양을 만들어요", "흰 십자 완성!", "F F R R", true,
+            (c, n) => c.y == -1 && Mathf.Abs(c.x) + Mathf.Abs(c.z) <= 1 && n == Vector3Int.down),
+        new Lesson("십자 옆 색 맞추기", "십자 조각의 옆 색을 가운데 색과 맞춰요", "십자 옆 색 완성!", "F F B B U U F F B B", true,
+            (c, n) => c.y == -1 && Mathf.Abs(c.x) + Mathf.Abs(c.z) <= 1),
+        new Lesson("1층 코너", "큐브를 뒤집고, 귀퉁이를 넣어요", "1층 완성!", "R U R' U'", false,
+            (c, n) => c.y == -1),
+        new Lesson("2층", "윗줄 조각을 가운데 줄로 보내요", "2층 완성!", "U R U' R' U' F' U F", false,
+            (c, n) => c.y <= 0),
+        new Lesson("윗면 십자", "노란 십자를 만들어요", "윗면 십자 완성!", "F R U R' U' F'", false,
+            (c, n) => c.y <= 0 || (n == Vector3Int.up && Mathf.Abs(c.x) + Mathf.Abs(c.z) <= 1)),
+        new Lesson("윗면", "윗면을 모두 노랗게 만들어요", "윗면 완성!", "R U R' U R U U R'", false,
+            (c, n) => c.y <= 0 || n == Vector3Int.up),
+        new Lesson("3층 코너", "귀퉁이 자리를 맞춰요", "3층 코너 완성!", "R' F R' B B R F' R' B B R R", false,
+            (c, n) => c.y <= 0 || n == Vector3Int.up || (Mathf.Abs(c.x) == 1 && Mathf.Abs(c.z) == 1)),
+        new Lesson("3층 엣지", "남은 모서리 자리를 맞춰요", "모든 면 완성!", "R U' R U R U R U' R' U' R R", false,
+            (c, n) => true),
     };
+
+    // 다 맞춘 큐브에서 8단계 전체를 거꾸로 돌린 순서 = 섞는 순서
+    public static List<Vector3Int> ScrambleMoves()
+    {
+        List<Vector3Int> all = new List<Vector3Int>();
+        foreach (Lesson l in lessons) all.AddRange(Parse(l.moves));
+        List<Vector3Int> scramble = new List<Vector3Int>();
+        for (int i = all.Count - 1; i >= 0; i--) scramble.Add(Inverse(all[i]));
+        return scramble;
+    }
 
     int index;
     int step;                 // 아이가 지금까지 맞게 돌린 횟수
@@ -54,8 +74,9 @@ public class CubeLesson : MonoBehaviour
         ui.onLessonNext = () =>
         {
             if (busy) return;
+            bool restart = index == lessons.Length - 1;
             index = (index + 1) % lessons.Length;
-            StartCoroutine(StartLesson());
+            StartCoroutine(restart ? NewGame() : StartLesson());
         };
     }
 
@@ -65,8 +86,49 @@ public class CubeLesson : MonoBehaviour
         if (built) return;
         built = true;
         puzzle.onPlayerTurn = OnPlayerTurn;
+        StartCoroutine(NewGame());
+    }
+
+    // 새 큐브를 만들고 흰 면이 위로 오게 뒤집은 뒤, 8단계 전체를 거꾸로 돌려 섞음
+    IEnumerator NewGame()
+    {
+        busy = true;
+        practicing = false;
+        done = false;
+        index = 0;
+        moves = null;
+        puzzle.Locked = true;
+        ui.HideFeedback();
+        ui.SetResult("", Color.white);
+        ui.HideLessonPanel();
         puzzle.Build();
-        StartCoroutine(StartLesson());
+        puzzle.Root.localRotation = WhiteUpRotation;
+        UpdateStatus();
+        ui.SetQuestion("큐브 모든 면 맞추기");
+        puzzle.SetFocus(null);
+        ui.ShowStagePicture(null);
+        ui.SetDetail("섞는 걸 잘 보세요!");
+        yield return new WaitForSeconds(0.8f);
+        foreach (Vector3Int m in ScrambleMoves()) yield return puzzle.Turn(m.x, m.y, m.z, setupTurnTime, false);
+        yield return StartLesson();
+    }
+
+    static readonly Quaternion WhiteUpRotation = Quaternion.AngleAxis(180f, Vector3.forward);   // 앞면은 그대로, 위아래만 바뀜
+
+    // 흰 면 단계가 끝나면 큐브를 천천히 뒤집어 노란 면이 위로 오게
+    IEnumerator FlipTo(Quaternion target)
+    {
+        Quaternion from = puzzle.Root.localRotation;
+        if (Quaternion.Angle(from, target) < 1f) yield break;
+        ui.SetGuide("큐브를 뒤집어요! 이제 노란 면이 위로", Icons.Kind.Arrows);
+        Sfx.Play("turn", 0.6f);
+        for (float t = 0f; t < 1f; t += Time.deltaTime / 1.2f)
+        {
+            puzzle.Root.localRotation = Quaternion.Slerp(from, target, Mathf.SmoothStep(0f, 1f, t));
+            yield return null;
+        }
+        puzzle.Root.localRotation = target;
+        yield return new WaitForSeconds(0.4f);
     }
 
     // "R U R' U'" -> (axis, layer, sign) 목록
@@ -112,21 +174,20 @@ public class CubeLesson : MonoBehaviour
         UpdateStatus();
         ui.SetQuestion($"{index + 1}단계: {lesson.title}");
         ui.SetDetail(lesson.tip);
+        puzzle.SetFocus(lesson.goal);   // 그림 가이드처럼: 이번 단계 목표 조각만 색, 나머지는 회색
+        ui.ShowStagePicture(CubeStageArt.Make("stage" + index, lesson.goal, lesson.whiteUp), lesson.title);
 
-        // 다 맞춘 큐브에서 동작의 반대로 섞기 (보여 주기 전 준비)
-        if (!puzzle.IsSolved()) puzzle.Build();
-        yield return new WaitForSeconds(0.6f);
-        for (int i = moves.Count - 1; i >= 0; i--)
-        {
-            Vector3Int m = Inverse(moves[i]);
-            yield return puzzle.Turn(m.x, m.y, m.z, setupTurnTime, false);
-        }
-        yield return Demo();
-        BeginPractice();
+        yield return FlipTo(lesson.whiteUp ? WhiteUpRotation : Quaternion.identity);
+        yield return new WaitForSeconds(0.4f);
+        // 가이드: 앱이 "이렇게 하는 거야"를 직접 돌려 보여 주고, 돌린 그대로 다음 단계로 이어감 (완성까지)
+        yield return Demo(false);
+        step = moves.Count;
+        busy = false;
+        Finish();
     }
 
     // 앱이 천천히 보여 주기: 화살표 + 살짝 흔들기 -> 천천히 돌리기
-    IEnumerator Demo()
+    IEnumerator Demo(bool undo = true)
     {
         ui.SetGuide("잘 보세요!", Icons.Kind.Star);
         yield return new WaitForSeconds(0.8f);
@@ -138,7 +199,12 @@ public class CubeLesson : MonoBehaviour
             yield return puzzle.Turn(m.x, m.y, m.z, demoTurnTime, false);
             yield return new WaitForSeconds(0.25f);
         }
-        ui.SetGuide("이제 다시 섞을게요", Icons.Kind.Arrows);
+        if (!undo)
+        {
+            ui.SetGuide("");
+            yield break;
+        }
+        ui.SetGuide("이제 되돌릴게요. 직접 해 봐요!", Icons.Kind.Arrows);
         yield return new WaitForSeconds(0.8f);
         for (int i = moves.Count - 1; i >= 0; i--)
         {
@@ -221,13 +287,14 @@ public class CubeLesson : MonoBehaviour
         practicing = false;
         puzzle.Locked = true;
         bool last = index == lessons.Length - 1;
-        ui.SetQuestion(last ? "큐브 주문 박사!" : "잘했어요!");
-        ui.SetDetail($"{lessons[index].title} 완성");
+        ui.SetQuestion(last ? "큐브를 다 맞췄어요!" : lessons[index].done);
+        ui.SetDetail(last ? "여섯 면이 모두 맞았어요" : "다음 단계를 눌러 이어서 봐요");
         ui.ShowFeedback(true);
         Sfx.Play("clear");
         Haptics.Tap(40);
         Bounds b = new Bounds(puzzle.Root.position, Vector3.one * puzzle.cubieSize * 3f);
         StarBurst.Spawn(b.center + Vector3.up * b.extents.y, b.extents.x, puzzle.baseMaterial);
+        if (last) StarBurst.Spawn(b.center + Vector3.up * b.extents.y * 2f, b.extents.x * 1.6f, puzzle.baseMaterial);
         ui.ShowLessonPanel(true, last);
     }
 
@@ -249,13 +316,16 @@ public class CubeLesson : MonoBehaviour
             yield return puzzle.Turn(m.x, m.y, m.z, setupTurnTime, false);
         }
         ui.SetQuestion($"{index + 1}단계: {lessons[index].title}");
-        yield return Demo();
-        BeginPractice();
+        ui.SetDetail(lessons[index].tip);
+        yield return Demo(false);
+        step = moves.Count;
+        busy = false;
+        Finish();
     }
 
     void UpdateStatus()
     {
         int stars = Mathf.Clamp(index / 2 + 1, 1, 5);
-        ui.SetStatus($"배우기 {index + 1}/{lessons.Length}", new string('★', stars) + new string('☆', 5 - stars), moves == null ? "" : $"{step}/{moves.Count}번");
+        ui.SetStatus($"맞추기 {index + 1}/{lessons.Length}", new string('★', stars) + new string('☆', 5 - stars), moves == null ? "" : $"{step}/{moves.Count}번");
     }
 }
