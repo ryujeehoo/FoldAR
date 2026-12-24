@@ -8,8 +8,7 @@
 - Unity 6000.3.22f1 · AR Foundation 6.5 · ARCore · URP
 - Android (ARCore 지원 기기, Android 8.0+)
 
-README 의 기능·스크립트 표는 중간 프로젝트 기준이라 기말에 추가된 큐브(`CubeGame`, `CubeLesson`,
-`CubePuzzle`)·칠교(`TangramGame`, `TangramPuzzle`) 스크립트가 빠져 있다.
+기능과 스크립트별 역할은 README 의 표에 있다. 스크립트를 추가·삭제하면 그 표도 함께 고친다.
 
 ## 빌드 & 테스트
 
@@ -49,7 +48,7 @@ Unity -batchmode -projectPath . -executeMethod FoldARSelfTestRunner.Run -testOut
 | `cubesim.py`, `cube8.py` | 큐브 회전·8단계 해법 검증 (Unity 쿼터니언과 같은 회전식) |
 | `make_sounds.py` | `Assets/Resources/Sounds` 효과음 WAV 합성 |
 
-`tangram_pictures_check.py` 는 `C:/Users/ryuje/FoldAR/Sim` 절대 경로를 쓴다 (다른 PC에선 수정 필요).
+스크립트는 어느 폴더에서 실행해도 된다. 절대 경로를 넣지 말고 `os.path.dirname(os.path.abspath(__file__))` 기준으로 쓴다.
 
 ## 작업 원칙
 
