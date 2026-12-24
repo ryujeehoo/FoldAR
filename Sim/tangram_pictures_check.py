@@ -1,6 +1,6 @@
-import math, sys
+import math, os, sys
 from PIL import Image, ImageDraw
-sys.path.insert(0,'C:/Users/ryuje/FoldAR/Sim')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # 어느 폴더에서 실행해도 같은 폴더의 tangram_puzzles를 찾게
 from tangram_puzzles import LOCAL, place, same_poly
 AREA={'Large':4,'Medium':2,'Small':1,'Square':2,'Para':2}
 def area(p): return abs(sum(p[i][0]*p[(i+1)%len(p)][1]-p[(i+1)%len(p)][0]*p[i][1] for i in range(len(p))))/2
